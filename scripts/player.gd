@@ -1,11 +1,14 @@
 extends CharacterBody3D
 ## Игрок — демоница (assets/characters/demon/DemonCharacter.glb).
-## Ходьба WASD / стрелками относительно поворота камеры, анимации Idle / Walk из .glb,
+## Ходьба WASD / стрелками относительно поворота камеры, анимации Idle / Walk / Run из .glb,
 ## материалы модели заменяются на toon-шейдер персонажей (тот же свет, что у локации).
 
 const TOON_CHARACTER := preload("res://shaders/toon_character.gdshader")
-## Скорость ходьбы (м/с), при которой анимация Walk играет с обычной скоростью.
+## Скорость (м/с), при которой анимация играет с обычной скоростью (шаг ног совпадает с движением).
 const WALK_ANIM_SPEED := 1.6
+const RUN_ANIM_SPEED := 6.5
+## Быстрее этой скорости (м/с) — бег, медленнее — шаг.
+const RUN_THRESHOLD := 3.0
 
 @export var move_speed := 6.0
 @export var acceleration := 40.0
@@ -22,8 +25,8 @@ var _anim: AnimationPlayer
 func _ready() -> void:
 	_anim = _body.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if _anim:
-		# Обе анимации зациклены (суффикс -loop в .glb), но на всякий случай включаем повтор явно.
-		for anim_name in ["Idle", "Walk"]:
+		# Анимации зациклены (суффикс -loop в .glb), но на всякий случай включаем повтор явно.
+		for anim_name in ["Idle", "Walk", "Run"]:
 			var a := _find_animation(anim_name)
 			if a != "":
 				_anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
@@ -53,8 +56,10 @@ func _physics_process(delta: float) -> void:
 		_body.rotation.y = lerp_angle(_body.rotation.y, target_yaw, clamp(turn_speed * delta, 0.0, 1.0))
 
 	var speed := Vector2(velocity.x, velocity.z).length()
-	if speed > 0.3:
-		_play("Walk", clampf(speed / WALK_ANIM_SPEED, 0.6, 3.0))
+	if speed >= RUN_THRESHOLD and _find_animation("Run") != "":
+		_play("Run", clampf(speed / RUN_ANIM_SPEED, 0.7, 1.6))
+	elif speed > 0.3:
+		_play("Walk", clampf(speed / WALK_ANIM_SPEED, 0.6, 2.0))
 	else:
 		_play("Idle", 1.0)
 

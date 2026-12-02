@@ -28,7 +28,7 @@ RPG на Godot 4 (стиль low-poly toon). Сейчас в проекте ст
 | --- | --- |
 | `scenes/main.tscn` | Главная сцена: локация, свет, игрок, камера, контуры |
 | `scripts/` | `game_root.gd` (пиксельный рендер, качество, F3), `main.gd` (спавн, toon-материалы, портал), `level_batcher.gd` (пачки MultiMesh), `painted_props.gd` (рисованные спрайты), `player.gd` (ходьба, анимации, toon-материалы игрока), `camera_rig.gd` |
-| `assets/characters/demon/` | демоница — модель игрока со скелетом и анимациями Idle/Walk (исходник — `art_source/characters/demon/`) |
+| `assets/characters/demon/` | демоница — модель игрока со скелетом и анимациями Idle/Walk/Run (исходник — `art_source/characters/demon/`) |
 | `assets/arena/` | арена «Заросший двор храма» за мостом (сделана в Blender, исходник и скрипт переноса — `art_source/hades_arena/`) |
 | `assets/sprites/` | рисованные спрайты модулей (`.png` + `.json` с точкой основания) — можно перерисовать вручную |
 | `tools/` | запекание модулей в спрайты (`bake_sprites.gd`) и процедурное «рисование» (`paint_sprites.py`) |

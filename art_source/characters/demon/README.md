@@ -8,7 +8,9 @@
 - Скелет 30 костей, имена по стандарту Godot `SkeletonProfileHumanoid` (Hips, Spine, Chest, Neck, Head,
   LeftUpperArm, LeftLowerArm, LeftHand, LeftUpperLeg …) + `Root`, крылья `LeftWing1/2`, `RightWing1/2`,
   хвост `Tail1…Tail6`. Чужие гуманоидные анимации (например, Mixamo) переносятся через Retarget → BoneMap.
-- Анимации: `Idle-loop`, `Walk-loop` (Godot при импорте убирает `-loop` и включает повтор).
+- Анимации: `Idle-loop`, `Walk-loop`, `Run-loop` (Godot при импорте убирает `-loop` и включает повтор).
+  Бег: цикл 18 кадров (0.6 с при 30 fps), наклон корпуса, фаза полёта, руки согнуты, крылья прижаты назад,
+  хвост поднят. Шаг ног совпадает со скоростью ~6.5 м/с (в игре 6 м/с, `RUN_ANIM_SPEED` в `scripts/player.gd`).
 - Модель смотрит вдоль +Z.
 - В игре материалы заменяются на `shaders/toon_character.gdshader` (тот же свет, что у локации),
   контуры рисует общий post-process.
