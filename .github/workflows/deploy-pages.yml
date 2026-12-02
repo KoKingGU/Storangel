@@ -40,12 +40,43 @@ jobs:
           version: ${{ env.GODOT_VERSION }}
           release: ${{ env.GODOT_RELEASE }}
 
+      - name: Stamp version
+        # Номер версии виден в левом нижнем углу игры.
+        run: |
+          V="${{ inputs.ref }}"
+          [ -z "$V" ] && V="release-${{ github.run_number }}"
+          SHA=$(git rev-parse --short HEAD)
+          # В старых версиях (до release-4) файла нет — тогда просто пропускаем.
+          if [ -f scripts/build_info.gd ]; then
+            sed -i "s/const VERSION := \"dev\"/const VERSION := \"$V ($SHA)\"/" scripts/build_info.gd
+            grep -q "$SHA" scripts/build_info.gd
+          fi
+
       - name: Export Web
         run: |
           godot --headless --import || true
           mkdir -p build/web
           godot --headless --export-release "Web" build/web/index.html
           test -f build/web/index.pck
+
+      - name: Cache busting
+        # GitHub Pages разрешает браузеру кэшировать файлы, и после обновления
+        # мог загружаться старый index.pck даже по Ctrl+F5. Добавляем к index.js,
+        # index.pck и index.wasm метку коммита (?v=...), чтобы каждая версия качалась заново.
+        run: |
+          python3 - build/web/index.html "$(git rev-parse --short HEAD)" <<'PY'
+          import sys
+          path, v = sys.argv[1:3]
+          s = open(path, encoding="utf-8").read()
+          tag = '<script src="index.js"></script>'
+          assert tag in s, "index.js script tag not found"
+          patch = ("<script>(function(){var v='%s';var f=window.fetch;window.fetch=function(u,o){"
+                   "if(typeof u==='string'&&/\\.(pck|wasm)$/.test(u)){u+='?v='+v;}return f.call(this,u,o);};})();</script>\n"
+                   % v)
+          s = s.replace(tag, patch + '<script src="index.js?v=%s"></script>' % v, 1)
+          open(path, "w", encoding="utf-8").write(s)
+          print("cache-bust", v)
+          PY
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
