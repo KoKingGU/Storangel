@@ -13,13 +13,13 @@ const PORTAL_RADIUS := 4.0
 @export var hint: Label
 
 @onready var _level: Node3D = $StartZone
+## Арена за мостом (сделана Art в Blender, см. art_source/hades_arena). Может отсутствовать.
+@onready var _arena: Node3D = get_node_or_null("Arena")
 @onready var _player: CharacterBody3D = $Player
 @onready var _camera: Camera3D = $CameraRig/Camera3D
 
 var _portal: Node3D
 var _painted: Node3D
-var _painted_wanted := true   # игрок хочет спрайты (клавиша P)
-var _default_view := true     # камера в стандартном ракурсе — только тогда спрайты выглядят верно
 var _water_cache := {}
 
 
@@ -30,11 +30,12 @@ func _ready() -> void:
 	_portal = _level.find_child("RunPortal_Trigger", true, false) as Node3D
 
 	_apply_toon_materials(_level)
+	if _arena:
+		_apply_toon_materials(_arena)
 	LevelBatcher.batch(_level, _material_for)
 	# Камера должна стоять на месте, чтобы спрайты повернулись к ней: ставим rig на игрока сразу.
 	$CameraRig.global_position = _player.global_position
 	_painted = PaintedProps.build(_level, _camera)
-	$CameraRig.view_changed.connect(_on_view_changed)
 
 
 func _process(_delta: float) -> void:
@@ -43,26 +44,12 @@ func _process(_delta: float) -> void:
 
 
 func set_painted(enabled: bool) -> void:
-	_painted_wanted = enabled
-	_update_painted()
+	if _painted:
+		PaintedProps.set_enabled(_level, _painted, enabled)
 
 
 func is_painted() -> bool:
-	return _painted_wanted
-
-
-func is_painted_visible() -> bool:
 	return _painted != null and _painted.visible
-
-
-func _on_view_changed(is_default: bool) -> void:
-	_default_view = is_default
-	_update_painted()
-
-
-func _update_painted() -> void:
-	if _painted:
-		PaintedProps.set_enabled(_level, _painted, _painted_wanted and _default_view)
 
 
 func _material_for(_mi: MeshInstance3D, surface: int) -> Material:
