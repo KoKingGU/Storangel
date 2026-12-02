@@ -28,10 +28,10 @@ var _normal_mat: ShaderMaterial
 func _init() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_DIR))
 	var main := (load("res://scenes/main.tscn") as PackedScene).instantiate()
-	var rig := main.get_node("CameraRig") as Node3D
+	var rig := main.get_node("Game/Viewport/World/CameraRig") as Node3D
 	var gcam := rig.get_node("Camera3D") as Camera3D
 	var cam_basis := (rig.transform.basis * gcam.transform.basis).orthonormalized()
-	var sun := (main.get_node("Sun") as DirectionalLight3D).duplicate() as DirectionalLight3D
+	var sun := (main.get_node("Game/Viewport/World/Sun") as DirectionalLight3D).duplicate() as DirectionalLight3D
 	main.free()
 
 	_flat_mat = ShaderMaterial.new()
