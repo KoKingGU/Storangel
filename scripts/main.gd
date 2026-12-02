@@ -8,6 +8,8 @@ extends Node3D
 
 const TOON_MATERIAL := preload("res://shaders/toon_material.tres")
 const PORTAL_RADIUS := 4.0
+## Предельная яркость свечения (огонь, портал): ярче — уходит в белое пятно.
+const GLOW_MAX := 1.3
 
 ## Подсказка у портала (лежит в UI вне мира, назначается из сцены).
 @export var hint: Label
@@ -21,6 +23,7 @@ const PORTAL_RADIUS := 4.0
 var _portal: Node3D
 var _painted: Node3D
 var _water_cache := {}
+var _glow_cache := {}
 
 
 func _ready() -> void:
@@ -36,6 +39,33 @@ func _ready() -> void:
 	# Камера должна стоять на месте, чтобы спрайты повернулись к ней: ставим rig на игрока сразу.
 	$CameraRig.global_position = _player.global_position
 	_painted = PaintedProps.build(_level, _camera)
+	_build_atmosphere()
+
+
+## Места, где сквозь листву падают лучи света (нижний конец луча, мировые координаты).
+const SHAFT_SPOTS := [
+	Vector3(-7, 0, 3), Vector3(9, 0, -7), Vector3(13, 0, 10), Vector3(-15, 0, -9),
+	Vector3(34, 2.5, -17), Vector3(37, 2.5, -13),
+]
+
+
+func _build_atmosphere() -> void:
+	var aabb := AABB()
+	var first := true
+	for root in [_level, _arena]:
+		if root == null:
+			continue
+		for node in root.find_children("*", "MeshInstance3D", true, false):
+			var mi := node as MeshInstance3D
+			if mi.mesh == null or not mi.is_visible_in_tree() or String(mi.name).ends_with("-convcolonly"):
+				continue
+			var box := mi.global_transform * mi.get_aabb()
+			aabb = box if first else aabb.merge(box)
+			first = false
+	var sun := get_node_or_null("Sun") as DirectionalLight3D
+	var sun_dir := -sun.global_basis.z if sun else Vector3(-0.5, -0.7, -0.5)
+	Atmosphere.build(self, aabb, sun_dir, _camera, SHAFT_SPOTS)
+	Atmosphere.add_motes(_player)
 
 
 func _process(_delta: float) -> void:
@@ -67,10 +97,25 @@ func _apply_toon_materials(root: Node) -> void:
 				continue
 			if mat.resource_name == "M_Stylized":
 				mi.set_surface_override_material(i, TOON_MATERIAL)
-			elif mat.resource_name == "M_Water" and mat is BaseMaterial3D:
-				# Цвет реки хранится в вершинах — включаем его в материале воды.
-				if not _water_cache.has(mat):
-					var water := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
-					water.vertex_color_use_as_albedo = true
-					_water_cache[mat] = water
-				mi.set_surface_override_material(i, _water_cache[mat])
+			elif mat.resource_name == "M_Water":
+				# Река рисуется тем же шейдером, что и всё остальное (цвет в вершинах).
+				mi.set_surface_override_material(i, _water_material())
+			elif mat.resource_name == "M_Sea":
+				# Тёмное «море» вокруг острова заменено сиреневой бездной с облаками (Atmosphere).
+				mi.visible = false
+			elif mat is BaseMaterial3D and (mat as BaseMaterial3D).emission_enabled:
+				# Свечение (огонь, портал, кристалл) без тонмаппинга пересвечивалось в белое.
+				if not _glow_cache.has(mat):
+					var glow := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+					glow.emission_energy_multiplier = minf(glow.emission_energy_multiplier, GLOW_MAX)
+					_glow_cache[mat] = glow
+				mi.set_surface_override_material(i, _glow_cache[mat])
+
+
+func _water_material() -> Material:
+	if not _water_cache.has("water"):
+		var w := (TOON_MATERIAL as ShaderMaterial).duplicate() as ShaderMaterial
+		w.set_shader_parameter("mottle_scale", 0.35)
+		w.set_shader_parameter("shadow_tint_stone", Vector3(0.55, 0.55, 0.8))
+		_water_cache["water"] = w
+	return _water_cache["water"]
