@@ -1,0 +1,11 @@
+{
+  "leaf_dark": "#7a2e1c", "leaf_light": "#ffb347",
+  "sunleaf_dark": "#8a5a12", "sunleaf_light": "#ffe07a",
+  "cypress_dark": "#3a3a22", "cypress_light": "#9a8f3c",
+  "bush_dark": "#6a3420", "bush_light": "#e08a3a",
+  "grass_0": "#7a6a2a", "grass_1": "#a88b3a", "grass_2": "#c9a447", "grass_3": "#e6c766",
+  "bank": "#6f5a26", "moss": "#b08a2e", "ivy_dark": "#7a2e1c", "ivy_light": "#e0863a",
+  "water_0": "#3d6f8f", "water_1": "#7fb0c9", "riverbed": "#3a4f66", "abyss": "#2a2f4a",
+  "flower_a": "#ffe07a", "flower_b": "#fff4d6", "flower_c": "#ff9a3c",
+  "sun": "#ffd08a", "sky": "#e8c9a0"
+}

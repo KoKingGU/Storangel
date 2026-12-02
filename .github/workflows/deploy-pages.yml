@@ -1,0 +1,76 @@
+# Сборка веб-версии игры (Godot → HTML5) и публикация на GitHub Pages.
+# - push в main  → собрать и опубликовать текущую версию, поставить тег release-N.
+# - ручной запуск → можно указать тег/коммит, чтобы опубликовать старую версию (быстрый откат).
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Тег, ветка или коммит для публикации (пусто = main). Например: release-3"
+        required: false
+        default: ""
+
+permissions:
+  contents: write   # чтобы поставить тег release-N
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: "4.7.1"
+  GODOT_RELEASE: "stable"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - name: Setup Godot
+        uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          release: ${{ env.GODOT_RELEASE }}
+
+      - name: Export Web
+        run: |
+          godot --headless --import || true
+          mkdir -p build/web
+          godot --headless --export-release "Web" build/web/index.html
+          test -f build/web/index.pck
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  tag:
+    # Отмечаем каждую опубликованную версию из main тегом release-N — к нему можно откатиться.
+    needs: deploy
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create release tag
+        run: |
+          TAG="release-${{ github.run_number }}"
+          git tag "$TAG" "${{ github.sha }}"
+          git push origin "$TAG"
