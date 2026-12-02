@@ -92,6 +92,7 @@ shape = SubResource("Shape_player")
 [node name="Body" type="Node3D" parent="Game/Viewport/World/Player"]
 
 [node name="Model" parent="Game/Viewport/World/Player/Body" instance=ExtResource("8_demon")]
+transform = Transform3D(1.08, 0, 0, 0, 1.08, 0, 0, 0, 1.08, 0, 0, 0)
 
 [node name="CameraRig" type="Node3D" parent="Game/Viewport/World" node_paths=PackedStringArray("target")]
 transform = Transform3D(0.62932, 0, 0.777146, 0, 1, 0, -0.777146, 0, 0.62932, 0, 0, 9)
@@ -102,7 +103,7 @@ target = NodePath("../Player")
 transform = Transform3D(1, 0, 0, 0, 0.743145, 0.669131, 0, -0.669131, 0.743145, 0, 26.765224, 29.725793)
 projection = 1
 current = true
-size = 18.3
+size = 19.5
 near = 1.0
 far = 200.0
 

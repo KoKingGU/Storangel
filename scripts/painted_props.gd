@@ -83,9 +83,10 @@ static func build(root: Node3D, camera: Camera3D) -> Node3D:
 		for i in list.size():
 			var t: Transform3D = list[i]
 			var s := t.basis.get_scale().x
+			var sy := t.basis.get_scale().y  # деревья могут быть вытянуты по высоте
 			# Зеркалим часть экземпляров для разнообразия (как случайный поворот у 3D).
 			var flip := -1.0 if (hash(t.origin) % 2) == 1 else 1.0
-			var b := Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(s * flip, s, s))
+			var b := Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(s * flip, sy, s))
 			mm.set_instance_transform(i, root.global_transform.affine_inverse() * Transform3D(b, t.origin))
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Sprites_" + mod

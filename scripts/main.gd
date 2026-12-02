@@ -10,6 +10,8 @@ const TOON_MATERIAL := preload("res://shaders/toon_material.tres")
 const PORTAL_RADIUS := 4.0
 ## Предельная яркость свечения (огонь, портал): ярче — уходит в белое пятно.
 const GLOW_MAX := 1.3
+## Во сколько раз деревья выше, чем в модулях start_zone (только по высоте).
+const TREE_HEIGHT := 1.12
 
 ## Подсказка у портала (лежит в UI вне мира, назначается из сцены).
 @export var hint: Label
@@ -31,6 +33,7 @@ func _ready() -> void:
 		_player.global_position = spawn.global_position + Vector3.UP * 0.5
 	_portal = _level.find_child("RunPortal_Trigger", true, false) as Node3D
 
+	_stretch_trees(_level)
 	_apply_toon_materials(_level)
 	if _arena:
 		_apply_toon_materials(_arena)
@@ -105,6 +108,14 @@ func _add_bridge_collision() -> void:
 		var mi := node as MeshInstance3D
 		if mi.mesh and mi.get_child_count() == 0:
 			mi.create_trimesh_collision()
+
+
+## Деревья (модули tree_*) делаем выше: растягиваем по вертикали до сборки в MultiMesh,
+## рисованные спрайты берут высоту из того же масштаба (PaintedProps).
+func _stretch_trees(root: Node) -> void:
+	for node in root.find_children("tree_*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		mi.scale.y *= TREE_HEIGHT
 
 
 ## Места, где сквозь листву падают лучи света (нижний конец луча, мировые координаты).
