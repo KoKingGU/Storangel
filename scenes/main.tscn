@@ -132,12 +132,12 @@ cast_shadow = 0
 [node name="Controls" type="Label" parent="UI"]
 offset_left = 16.0
 offset_top = 12.0
-offset_right = 600.0
+offset_right = 1200.0
 offset_bottom = 40.0
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_colors/font_outline_color = Color(0.1, 0.15, 0.08, 1)
 theme_override_constants/outline_size = 6
-text = "WASD / стрелки — ходьба   ·   F3 — FPS и настройки"
+text = "WASD — ходьба   ·   Q/E поворот, R/F наклон, колесо — зум, C — сброс камеры   ·   F3 — FPS"
 
 [node name="Hint" type="Label" parent="UI"]
 visible = false
