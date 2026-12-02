@@ -1,14 +1,12 @@
 extends SceneTree
 ## Скриншот игры в заданной точке (для сравнений до/после).
-## xvfb-run godot --rendering-driver opengl3 --resolution 1600x900 -s res://tools/screenshot.gd -- out.png <x> <z> [пиксель]
+## xvfb-run godot --rendering-driver opengl3 --resolution 1600x900 -s res://tools/screenshot.gd -- out.png <x> <z>
 var frames := 0
 var scene
 var a
 func _init():
 	a = OS.get_cmdline_user_args()
 	scene = load("res://scenes/main.tscn").instantiate()
-	scene.auto_quality = false
-	if a.size() > 3: scene.pixel_size = int(a[3])
 	root.add_child(scene)
 func _process(d):
 	frames += 1
