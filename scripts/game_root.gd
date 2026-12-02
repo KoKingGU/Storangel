@@ -3,7 +3,6 @@ extends Control
 ## Качество не меняется ни клавишами, ни автоматически.
 ##
 ## Клавиши:
-##   P  — рисованные спрайты колонн и деревьев вкл/выкл (сравнить с 3D)
 ##   F3 — показать/скрыть FPS и статистику
 
 ## Защита только для очень больших экранов (больше 2560×1600, например 4K): там мир рисуется
@@ -28,18 +27,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	match event.physical_keycode:
-		KEY_P:
-			_world.set_painted(not _world.is_painted())
 		KEY_F3:
 			_stats.visible = not _stats.visible
 
 
 func _process(_delta: float) -> void:
 	if _stats.visible:
-		_stats.text = "FPS %d  |  мир %dx%d  |  вызовов отрисовки %d  |  спрайты %s\nP — спрайты, F3 — скрыть" % [
+		_stats.text = "FPS %d  |  мир %dx%d  |  вызовов отрисовки %d\nF3 — скрыть" % [
 			Engine.get_frames_per_second(), _viewport.size.x, _viewport.size.y,
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
-			"вкл" if _world.is_painted() else "выкл",
 		]
 
 

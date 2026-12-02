@@ -73,15 +73,6 @@ func _process(_delta: float) -> void:
 		hint.visible = _player.global_position.distance_to(_portal.global_position) < PORTAL_RADIUS
 
 
-func set_painted(enabled: bool) -> void:
-	if _painted:
-		PaintedProps.set_enabled(_level, _painted, enabled)
-
-
-func is_painted() -> bool:
-	return _painted != null and _painted.visible
-
-
 func _material_for(_mi: MeshInstance3D, surface: int) -> Material:
 	return _mi.get_surface_override_material(surface)
 
