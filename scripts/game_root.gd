@@ -18,6 +18,8 @@ extends Control
 @onready var _world = $Game/Viewport/World
 @onready var _rig = $Game/Viewport/World/CameraRig
 @onready var _stats: Label = $UI/Stats
+## Временно: показывает настройки камеры, чтобы выбрать вид. Уберём вместе с ручным управлением.
+@onready var _camera_info: Label = $UI/CameraInfo
 @onready var _outline: ShaderMaterial = preload("res://shaders/outline_material.tres")
 
 var _low_fps_time := 0.0
@@ -65,6 +67,10 @@ func _process(delta: float) -> void:
 			pixel_size += 1
 			_low_fps_time = 0.0
 			_apply_pixel_size()
+	_camera_info.text = "Камера: поворот %d°  ·  наклон %d°  ·  зум %.1f%s" % [
+		roundi(wrapf(_rig.yaw, 0.0, 360.0)), roundi(_rig.pitch), _rig.zoom,
+		"  (стандартный вид)" if _rig.is_default_angle() and is_equal_approx(snappedf(_rig.zoom, 0.1), _rig.default_zoom) else "",
+	]
 	if _stats.visible:
 		_stats.text = "FPS %d  |  пиксель %d (%dx%d)  |  вызовов отрисовки %d  |  спрайты %s\n1/2/3 — пиксель, P — спрайты, F3 — скрыть" % [
 			fps, pixel_size, _viewport.size.x, _viewport.size.y,
