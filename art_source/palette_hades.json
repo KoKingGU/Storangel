@@ -1,0 +1,23 @@
+{
+ "leaf_dark": "#295729", "leaf_light": "#66992e",
+ "sunleaf_dark": "#4a7a2a", "sunleaf_light": "#9cb048",
+ "cypress_dark": "#24502a", "cypress_light": "#3f6e2e",
+ "blossom_dark": "#b56a86", "blossom_light": "#f0b3bf",
+ "bush_dark": "#2e5f2a", "bush_light": "#6fa032",
+ "bark_dark": "#4f3f38", "bark_light": "#6b574c", "wood_cut": "#cdb48e",
+ "wood": "#9a7e5e", "wood_dark": "#5a4636",
+ "grass_0": "#386b2e", "grass_1": "#5a8f30", "grass_2": "#75a833", "grass_3": "#8fb23e",
+ "dirt_0": "#b3a385", "dirt_1": "#a39274", "dirt_2": "#bfb092",
+ "bank": "#4a7a2e", "riverbed": "#5b5fa8",
+ "cliff_0": "#b3a9c4", "cliff_1": "#a197b5", "cliff_2": "#c7bdd6", "cliff_3": "#8f86a6",
+ "moss": "#6f9a33", "stem": "#3f7a33",
+ "rock_dark": "#9e9994", "rock_light": "#d0c8b4",
+ "marble_dark": "#b3a585", "marble_mid": "#ccbd99", "marble_light": "#e0d4b4",
+ "tile_0": "#b3a385", "tile_1": "#a39274", "tile_2": "#bfae8c", "tile_3": "#968566", "tile_edge": "#7d6f57",
+ "ivy_dark": "#3d6a2a", "ivy_light": "#7a9e38",
+ "water_0": "#6f78c8", "water_1": "#a9aeea", "foam": "#eceaff", "abyss": "#948fdb",
+ "accent_pink": "#f5949e", "flower_a": "#f5949e", "flower_b": "#f7f5eb", "flower_c": "#e8727f",
+ "flower_d": "#b8a6f0", "flower_e": "#f2bd42",
+ "crystal": "#8ff0e0", "portal_glow": "#c9b8ff",
+ "sun": "#ffd991", "sky": "#9e98e0"
+}
