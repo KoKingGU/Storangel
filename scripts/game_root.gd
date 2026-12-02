@@ -30,6 +30,7 @@ var _fps_smooth := 60.0
 func _ready() -> void:
 	_apply_pixel_size()
 	_world.hint = $UI/Hint
+	($UI/Version as Label).text = "версия " + BuildInfo.VERSION
 
 
 func _input(event: InputEvent) -> void:
