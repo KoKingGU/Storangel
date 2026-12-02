@@ -3,7 +3,7 @@ extends Node3D
 ## - ставит игрока в маркер PlayerSpawn из start_zone.glb;
 ## - заменяет материал M_Stylized на toon-шейдер (цвет из вершин);
 ## - собирает одинаковые модули в MultiMesh (LevelBatcher) — главная оптимизация для веба;
-## - строит рисованные спрайты для колонн и деревьев (PaintedProps), их можно выключить;
+## - деревья и колонны рисуются 3D-моделями (рисованные спрайты PaintedProps выключены по решению Art);
 ## - показывает подсказку у портала (маркер RunPortal_Trigger).
 
 const TOON_MATERIAL := preload("res://shaders/toon_material.tres")
@@ -21,7 +21,6 @@ const GLOW_MAX := 1.3
 @onready var _camera: Camera3D = $CameraRig/Camera3D
 
 var _portal: Node3D
-var _painted: Node3D
 var _water_cache := {}
 var _glow_cache := {}
 
@@ -35,11 +34,77 @@ func _ready() -> void:
 	_apply_toon_materials(_level)
 	if _arena:
 		_apply_toon_materials(_arena)
+	_add_bridge_collision()
 	LevelBatcher.batch(_level, _material_for)
-	# Камера должна стоять на месте, чтобы спрайты повернулись к ней: ставим rig на игрока сразу.
 	$CameraRig.global_position = _player.global_position
-	_painted = PaintedProps.build(_level, _camera)
+	# Рисованные спрайты-«картонки» (PaintedProps) не строим: Art выбрал 3D-модели.
+	# Вернуть: _painted = PaintedProps.build(_level, _camera)
 	_build_atmosphere()
+	_prewarm_shaders()
+
+
+## В браузере (WebGL) шейдер компилируется в момент, когда объект с этим материалом
+## впервые попадает в кадр, и игра на это время замирает (так было по дороге к мостику).
+## Поэтому в первые кадры перед камерой ставим крошечные квадратики со всеми материалами
+## мира — обычные и «пачкой» (MultiMesh), с тенью, — и все шейдеры компилируются сразу при загрузке.
+func _prewarm_shaders() -> void:
+	var mats := {}
+	for node in find_children("*", "GeometryInstance3D", true, false):
+		var gi := node as GeometryInstance3D
+		if gi.material_override:
+			mats[gi.material_override] = true
+		var mesh: Mesh = null
+		if gi is MeshInstance3D:
+			mesh = (gi as MeshInstance3D).mesh
+			for i in (gi as MeshInstance3D).get_surface_override_material_count():
+				var m := (gi as MeshInstance3D).get_surface_override_material(i)
+				if m:
+					mats[m] = true
+		elif gi is MultiMeshInstance3D and (gi as MultiMeshInstance3D).multimesh:
+			mesh = (gi as MultiMeshInstance3D).multimesh.mesh
+		elif gi is CPUParticles3D:
+			mesh = (gi as CPUParticles3D).mesh
+		if mesh:
+			for i in mesh.get_surface_count():
+				var m := mesh.surface_get_material(i)
+				if m:
+					mats[m] = true
+	var holder := Node3D.new()
+	holder.name = "ShaderPrewarm"
+	_camera.add_child(holder)
+	holder.position = Vector3(0, 0, -_camera.near - 2.0)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.02, 0.02)
+	var i := 0
+	for m in mats:
+		var mi := MeshInstance3D.new()
+		mi.mesh = quad
+		mi.material_override = m
+		mi.position = Vector3(float(i % 20) * 0.03, float(i / 20) * 0.03, 0)
+		holder.add_child(mi)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = quad
+		mm.instance_count = 1
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = m
+		mmi.position = mi.position + Vector3(0, 0, -0.01)
+		holder.add_child(mmi)
+		i += 1
+	# Несколько кадров — и убираем.
+	for _f in 4:
+		await get_tree().process_frame
+	holder.queue_free()
+
+
+## У деревянного мостика в start_zone.glb не было коллизии, и игрок проходил сквозь него.
+## Строим коллизию по самой модели: настил (по нему можно идти) и перила (не дают упасть).
+func _add_bridge_collision() -> void:
+	for node in _level.find_children("bridge*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh and mi.get_child_count() == 0:
+			mi.create_trimesh_collision()
 
 
 ## Места, где сквозь листву падают лучи света (нижний конец луча, мировые координаты).
@@ -71,15 +136,6 @@ func _build_atmosphere() -> void:
 func _process(_delta: float) -> void:
 	if _portal and hint:
 		hint.visible = _player.global_position.distance_to(_portal.global_position) < PORTAL_RADIUS
-
-
-func set_painted(enabled: bool) -> void:
-	if _painted:
-		PaintedProps.set_enabled(_level, _painted, enabled)
-
-
-func is_painted() -> bool:
-	return _painted != null and _painted.visible
 
 
 func _material_for(_mi: MeshInstance3D, surface: int) -> Material:

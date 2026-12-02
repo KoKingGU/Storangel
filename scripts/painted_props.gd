@@ -22,9 +22,8 @@ static func available_modules() -> PackedStringArray:
 
 
 ## Строит спрайты для всех MeshInstance3D модулей из списка внутри root.
-## Возвращает узел-контейнер со спрайтами (его можно прятать/показывать),
-## а сами 3D-модули (обычные или уже собранные LevelBatcher-ом) прячет (visible = false),
-## чтобы можно было переключаться обратно.
+## Возвращает узел-контейнер со спрайтами, а сами 3D-модули (обычные или уже собранные
+## LevelBatcher-ом) прячет (visible = false); их невидимые коллизии остаются.
 static func build(root: Node3D, camera: Camera3D) -> Node3D:
 	var holder := Node3D.new()
 	holder.name = "PaintedProps"
@@ -93,14 +92,3 @@ static func build(root: Node3D, camera: Camera3D) -> Node3D:
 		mmi.multimesh = mm
 		holder.add_child(mmi)
 	return holder
-
-
-## Переключение: true — рисованные спрайты, false — исходные 3D-модели.
-static func set_enabled(root: Node3D, holder: Node3D, enabled: bool) -> void:
-	holder.visible = enabled
-	var modules := available_modules()
-	for node in root.find_children("*", "GeometryInstance3D", true, false):
-		if holder.is_ancestor_of(node):
-			continue
-		if LevelBatcher._module_name(node) in modules:
-			node.visible = not enabled
