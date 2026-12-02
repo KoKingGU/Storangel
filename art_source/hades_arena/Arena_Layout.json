@@ -1,0 +1,336 @@
+{
+  "image": {
+    "background": "Renders/Arena_BG.png",
+    "foreground": "Renders/Arena_FG.png",
+    "size_px": [
+      2560,
+      1760
+    ],
+    "pixels_per_meter": 77.5758
+  },
+  "camera": {
+    "projection": "orthographic",
+    "ortho_width_m": 33.0,
+    "ortho_height_m": 22.6875,
+    "blender_rotation_deg": [
+      55,
+      0,
+      45
+    ],
+    "godot_rotation_deg": [
+      -35,
+      45,
+      0
+    ],
+    "image_center_world_blender": [
+      -0.6,
+      0.6,
+      2.0
+    ],
+    "image_center_world_godot": [
+      -0.6,
+      2.0,
+      -0.6
+    ],
+    "view_dir_godot": [
+      -0.5792,
+      -0.5736,
+      -0.5792
+    ]
+  },
+  "sprites": {
+    "Vase_A": {
+      "file": "Sprites/Vase_A.png",
+      "size_px": [
+        160,
+        192
+      ],
+      "anchor_px": [
+        80.0,
+        144
+      ]
+    },
+    "Vase_B": {
+      "file": "Sprites/Vase_B.png",
+      "size_px": [
+        160,
+        192
+      ],
+      "anchor_px": [
+        80.0,
+        144
+      ]
+    },
+    "Vase_C": {
+      "file": "Sprites/Vase_C.png",
+      "size_px": [
+        160,
+        192
+      ],
+      "anchor_px": [
+        80.0,
+        144
+      ]
+    },
+    "Trap_SpikesUp": {
+      "file": "Sprites/Trap_SpikesUp.png",
+      "size_px": [
+        160,
+        160
+      ],
+      "anchor_px": [
+        80.0,
+        99
+      ]
+    }
+  },
+  "breakables": [
+    {
+      "name": "Vase_A_0",
+      "sprite": "Sprites/Vase_A.png",
+      "pos_blender": [
+        -7.0,
+        -6.9,
+        0.0
+      ],
+      "pos_godot": [
+        -7.0,
+        0.0,
+        6.9
+      ]
+    },
+    {
+      "name": "Vase_B_1",
+      "sprite": "Sprites/Vase_B.png",
+      "pos_blender": [
+        -6.2,
+        -7.5,
+        0.0
+      ],
+      "pos_godot": [
+        -6.2,
+        0.0,
+        7.5
+      ]
+    },
+    {
+      "name": "Vase_C_2",
+      "sprite": "Sprites/Vase_C.png",
+      "pos_blender": [
+        -7.5,
+        -6.0,
+        0.0
+      ],
+      "pos_godot": [
+        -7.5,
+        0.0,
+        6.0
+      ]
+    },
+    {
+      "name": "Vase_B_3",
+      "sprite": "Sprites/Vase_B.png",
+      "pos_blender": [
+        6.5,
+        7.2,
+        0.0
+      ],
+      "pos_godot": [
+        6.5,
+        0.0,
+        -7.2
+      ]
+    },
+    {
+      "name": "Vase_A_4",
+      "sprite": "Sprites/Vase_A.png",
+      "pos_blender": [
+        7.3,
+        6.4,
+        0.0
+      ],
+      "pos_godot": [
+        7.3,
+        0.0,
+        -6.4
+      ]
+    },
+    {
+      "name": "Vase_C_5",
+      "sprite": "Sprites/Vase_C.png",
+      "pos_blender": [
+        -3.3,
+        -3.9,
+        0.0
+      ],
+      "pos_godot": [
+        -3.3,
+        0.0,
+        3.9
+      ]
+    },
+    {
+      "name": "Vase_A_6",
+      "sprite": "Sprites/Vase_A.png",
+      "pos_blender": [
+        3.1,
+        -4.6,
+        0.0
+      ],
+      "pos_godot": [
+        3.1,
+        0.0,
+        4.6
+      ]
+    },
+    {
+      "name": "Vase_B_7",
+      "sprite": "Sprites/Vase_B.png",
+      "pos_blender": [
+        -6.8,
+        2.9,
+        0.0
+      ],
+      "pos_godot": [
+        -6.8,
+        0.0,
+        -2.9
+      ]
+    }
+  ],
+  "markers": {
+    "PlayerSpawn": {
+      "pos_blender": [
+        2.2,
+        -8.4,
+        0.0
+      ],
+      "pos_godot": [
+        2.2,
+        0.0,
+        8.4
+      ]
+    },
+    "ExitDoor_Trigger": {
+      "pos_blender": [
+        -6.5,
+        6.5,
+        0.0
+      ],
+      "pos_godot": [
+        -6.5,
+        0.0,
+        -6.5
+      ]
+    },
+    "RewardSpawn": {
+      "pos_blender": [
+        0.0,
+        0.0,
+        0.2
+      ],
+      "pos_godot": [
+        0.0,
+        0.2,
+        -0.0
+      ]
+    },
+    "EnemySpawn_0": {
+      "pos_blender": [
+        -3.0,
+        3.0,
+        0.0
+      ],
+      "pos_godot": [
+        -3.0,
+        0.0,
+        -3.0
+      ]
+    },
+    "EnemySpawn_1": {
+      "pos_blender": [
+        3.0,
+        3.0,
+        0.0
+      ],
+      "pos_godot": [
+        3.0,
+        0.0,
+        -3.0
+      ]
+    },
+    "EnemySpawn_2": {
+      "pos_blender": [
+        5.5,
+        -1.0,
+        0.0
+      ],
+      "pos_godot": [
+        5.5,
+        0.0,
+        1.0
+      ]
+    },
+    "EnemySpawn_3": {
+      "pos_blender": [
+        -5.5,
+        -5.0,
+        0.0
+      ],
+      "pos_godot": [
+        -5.5,
+        0.0,
+        5.0
+      ]
+    },
+    "EnemySpawn_4": {
+      "pos_blender": [
+        0.5,
+        -3.5,
+        0.0
+      ],
+      "pos_godot": [
+        0.5,
+        0.0,
+        3.5
+      ]
+    },
+    "EnemySpawn_5": {
+      "pos_blender": [
+        -1.5,
+        5.8,
+        0.0
+      ],
+      "pos_godot": [
+        -1.5,
+        0.0,
+        -5.8
+      ]
+    },
+    "SpikeTrap_0": {
+      "pos_blender": [
+        0.0,
+        -5.4,
+        0.0
+      ],
+      "pos_godot": [
+        0.0,
+        0.0,
+        5.4
+      ]
+    },
+    "SpikeTrap_1": {
+      "pos_blender": [
+        4.8,
+        1.8,
+        0.0
+      ],
+      "pos_godot": [
+        4.8,
+        0.0,
+        -1.8
+      ]
+    }
+  },
+  "units": "1 unit = 1 m"
+}

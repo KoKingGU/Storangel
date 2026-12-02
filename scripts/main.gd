@@ -13,6 +13,8 @@ const PORTAL_RADIUS := 4.0
 @export var hint: Label
 
 @onready var _level: Node3D = $StartZone
+## Арена за мостом (сделана Art в Blender, см. art_source/hades_arena). Может отсутствовать.
+@onready var _arena: Node3D = get_node_or_null("Arena")
 @onready var _player: CharacterBody3D = $Player
 @onready var _camera: Camera3D = $CameraRig/Camera3D
 
@@ -28,6 +30,8 @@ func _ready() -> void:
 	_portal = _level.find_child("RunPortal_Trigger", true, false) as Node3D
 
 	_apply_toon_materials(_level)
+	if _arena:
+		_apply_toon_materials(_arena)
 	LevelBatcher.batch(_level, _material_for)
 	# Камера должна стоять на месте, чтобы спрайты повернулись к ней: ставим rig на игрока сразу.
 	$CameraRig.global_position = _player.global_position
