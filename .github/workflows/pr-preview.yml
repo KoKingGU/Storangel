@@ -46,6 +46,12 @@ jobs:
           test -f preview/web/index.pck
           if grep -E "SCRIPT ERROR|Parse Error" export.log; then exit 1; fi
 
+      - name: Compress
+        # Сжатые копии index.wasm/index.pck (.gz) — страница качает их и распаковывает в браузере (см. web/shell.html).
+        run: |
+          # В старых версиях (откат на release-N до этого изменения) скрипта нет — тогда без сжатия.
+          if [ -f .github/scripts/web_compress.py ]; then python3 .github/scripts/web_compress.py preview/web; else echo "Без сжатия (старая версия)"; fi
+
       - name: Cache busting
         # Метки версии на файлах игры + проверка свежести самой страницы (см. .github/scripts/cache_bust.py).
         run: python3 .github/scripts/cache_bust.py preview/web "$(git rev-parse --short HEAD)"

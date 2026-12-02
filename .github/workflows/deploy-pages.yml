@@ -76,6 +76,12 @@ jobs:
           godot --headless --export-release "Web" build/web/index.html
           test -f build/web/index.pck
 
+      - name: Compress
+        # Сжатые копии index.wasm/index.pck (.gz) — страница качает их и распаковывает в браузере (см. web/shell.html).
+        run: |
+          # В старых версиях (откат на release-N до этого изменения) скрипта нет — тогда без сжатия.
+          if [ -f .github/scripts/web_compress.py ]; then python3 .github/scripts/web_compress.py build/web; else echo "Без сжатия (старая версия)"; fi
+
       - name: Cache busting
         # Метки версии на файлах игры + проверка свежести самой страницы (см. .github/scripts/cache_bust.py).
         run: python3 .github/scripts/cache_bust.py build/web "$(git rev-parse --short HEAD)"
@@ -205,6 +211,24 @@ jobs:
             gh api "repos/${{ github.repository }}/issues/$PR/comments" -f body="$BODY" >/dev/null
           fi
           echo "$LINK"
+
+      - name: Download size check
+        # Для замеров: сколько реально качает браузер с GitHub Pages (с учётом сжатия сервера).
+        if: needs.site.outputs.action != 'remove'
+        continue-on-error: true
+        env:
+          URL: ${{ steps.deployment.outputs.page_url }}
+          PR: ${{ needs.site.outputs.pr }}
+        run: |
+          BASE="${URL%/}/"
+          [ -n "$PR" ] && BASE="${BASE}preview/pr-$PR/"
+          sleep 20
+          for f in index.wasm index.pck index.wasm.gz index.pck.gz; do
+            OUT=$(curl -s -o /dev/null -H 'Accept-Encoding: gzip, deflate, br' -D - -w 'size=%{size_download}' "$BASE$f?t=$(date +%s)")
+            CODE=$(echo "$OUT" | head -1 | tr -d '\r')
+            ENC=$(echo "$OUT" | grep -i '^content-encoding' | tr -d '\r')
+            echo "$f: $CODE ${ENC:-без сжатия сервера} $(echo "$OUT" | tail -1)"
+          done
 
   tag:
     # Отмечаем каждую опубликованную версию из main тегом release-N — к нему можно откатиться.

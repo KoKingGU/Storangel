@@ -13,6 +13,7 @@ RPG на Godot 4 (стиль low-poly toon). Сейчас в проекте ст
 - **F3** — FPS и статистика.
 
 Про оптимизацию для браузера и рисованный стиль (спрайты вместо колонн и деревьев) — [docs/PERFORMANCE_AND_STYLE.md](docs/PERFORMANCE_AND_STYLE.md).
+Как ускорена загрузка по ссылке (урезанный движок, сжатие, экран загрузки) — [docs/LOADING.md](docs/LOADING.md).
 
 ## Как открыть в Godot
 

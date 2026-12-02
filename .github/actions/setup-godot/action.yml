@@ -39,3 +39,27 @@ runs:
       run: |
         chmod +x ~/godot-bin/godot
         echo "$HOME/godot-bin" >> "$GITHUB_PATH"
+
+    - name: Slim web template
+      # Урезанный шаблон движка (см. web/template/custom.py и .github/workflows/web-template.yml).
+      # Если он уже собран — экспорт пойдёт через него (меньше файл движка). Если нет — обычный шаблон.
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -uo pipefail
+        if [ ! -f web/template/custom.py ]; then
+          echo "Нет web/template/custom.py — обычный шаблон."
+          exit 0
+        fi
+        H=$(sha256sum web/template/custom.py | cut -c1-10)
+        TAG="web-template-${{ inputs.version }}-${{ inputs.release }}-$H"
+        DIR="$HOME/godot-slim/$TAG"
+        mkdir -p "$DIR"
+        if gh release download "$TAG" -R "${{ github.repository }}" -p web_nothreads_release.zip -D "$DIR" --clobber; then
+          sed -i "s|^custom_template/release=.*|custom_template/release=\"$DIR/web_nothreads_release.zip\"|" export_presets.cfg
+          grep -q "$TAG" export_presets.cfg
+          echo "Урезанный шаблон: $TAG"
+        else
+          echo "::warning::Урезанный шаблон $TAG ещё не собран (workflow «Web template») — экспорт с обычным шаблоном Godot."
+        fi
