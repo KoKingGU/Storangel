@@ -6,7 +6,7 @@ extends CharacterBody3D
 const TOON_CHARACTER := preload("res://shaders/toon_character.gdshader")
 ## Скорость (м/с), при которой анимация играет с обычной скоростью (шаг ног совпадает с движением).
 const WALK_ANIM_SPEED := 1.6
-const RUN_ANIM_SPEED := 6.5
+const RUN_ANIM_SPEED := 5.6
 ## Быстрее этой скорости (м/с) — бег, медленнее — шаг.
 const RUN_THRESHOLD := 3.0
 
