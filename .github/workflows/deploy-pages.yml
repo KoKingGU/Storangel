@@ -77,23 +77,8 @@ jobs:
           test -f build/web/index.pck
 
       - name: Cache busting
-        # GitHub Pages разрешает браузеру кэшировать файлы, и после обновления
-        # мог загружаться старый index.pck даже по Ctrl+F5. Добавляем к index.js,
-        # index.pck и index.wasm метку коммита (?v=...), чтобы каждая версия качалась заново.
-        run: |
-          python3 - build/web/index.html "$(git rev-parse --short HEAD)" <<'PY'
-          import sys
-          path, v = sys.argv[1:3]
-          s = open(path, encoding="utf-8").read()
-          tag = '<script src="index.js"></script>'
-          assert tag in s, "index.js script tag not found"
-          patch = ("<script>(function(){var v='%s';var f=window.fetch;window.fetch=function(u,o){"
-                   "if(typeof u==='string'&&/\\.(pck|wasm)$/.test(u)){u+='?v='+v;}return f.call(this,u,o);};})();</script>\n"
-                   % v)
-          s = s.replace(tag, patch + '<script src="index.js?v=%s"></script>' % v, 1)
-          open(path, "w", encoding="utf-8").write(s)
-          print("cache-bust", v)
-          PY
+        # Метки версии на файлах игры + проверка свежести самой страницы (см. .github/scripts/cache_bust.py).
+        run: python3 .github/scripts/cache_bust.py build/web "$(git rev-parse --short HEAD)"
 
       - uses: actions/upload-artifact@v4
         with:

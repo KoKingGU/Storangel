@@ -47,19 +47,8 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error" export.log; then exit 1; fi
 
       - name: Cache busting
-        run: |
-          python3 - preview/web/index.html "$(git rev-parse --short HEAD)" <<'PY'
-          import sys
-          path, v = sys.argv[1:3]
-          s = open(path, encoding="utf-8").read()
-          tag = '<script src="index.js"></script>'
-          assert tag in s, "index.js script tag not found"
-          patch = ("<script>(function(){var v='%s';var f=window.fetch;window.fetch=function(u,o){"
-                   "if(typeof u==='string'&&/\\.(pck|wasm)$/.test(u)){u+='?v='+v;}return f.call(this,u,o);};})();</script>\n"
-                   % v)
-          s = s.replace(tag, patch + '<script src="index.js?v=%s"></script>' % v, 1)
-          open(path, "w", encoding="utf-8").write(s)
-          PY
+        # Метки версии на файлах игры + проверка свежести самой страницы (см. .github/scripts/cache_bust.py).
+        run: python3 .github/scripts/cache_bust.py preview/web "$(git rev-parse --short HEAD)"
 
       - name: Preview info
         # Превью публикуются только для веток этого репозитория (не для форков).
