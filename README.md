@@ -1,6 +1,6 @@
 # Storangel
 
-RPG на Godot 4 (стиль low-poly toon). Сейчас в проекте стартовая локация «Поляна Первого Света» и игрок-заглушка.
+RPG на Godot 4 (стиль low-poly toon). Сейчас в проекте стартовая локация «Поляна Первого Света», арена за мостом и игрок — демоница.
 
 **Играть в браузере:** https://kokinggu.github.io/Storangel/
 
@@ -27,12 +27,13 @@ RPG на Godot 4 (стиль low-poly toon). Сейчас в проекте ст
 | Папка | Что там |
 | --- | --- |
 | `scenes/main.tscn` | Главная сцена: локация, свет, игрок, камера, контуры |
-| `scripts/` | `game_root.gd` (пиксельный рендер, качество, F3), `main.gd` (спавн, toon-материалы, портал), `level_batcher.gd` (пачки MultiMesh), `painted_props.gd` (рисованные спрайты), `player.gd`, `camera_rig.gd` |
+| `scripts/` | `game_root.gd` (пиксельный рендер, качество, F3), `main.gd` (спавн, toon-материалы, портал), `level_batcher.gd` (пачки MultiMesh), `painted_props.gd` (рисованные спрайты), `player.gd` (ходьба, анимации, toon-материалы игрока), `camera_rig.gd` |
+| `assets/characters/demon/` | демоница — модель игрока со скелетом и анимациями Idle/Walk/Run (исходник — `art_source/characters/demon/`) |
 | `assets/arena/` | арена «Заросший двор храма» за мостом (сделана в Blender, исходник и скрипт переноса — `art_source/hades_arena/`) |
 | `assets/sprites/` | рисованные спрайты модулей (`.png` + `.json` с точкой основания) — можно перерисовать вручную |
 | `tools/` | запекание модулей в спрайты (`bake_sprites.gd`) и процедурное «рисование» (`paint_sprites.py`) |
 | `assets/start_zone/` | `start_zone.glb` (вся локация) и `modules/*.glb` (26 модулей для новых уровней) |
-| `shaders/` | toon-шейдер по вершинным цветам и шейдер контуров |
+| `shaders/` | toon-шейдер по вершинным цветам, toon-шейдер персонажей и шейдер контуров |
 | `art_source/` | исходники: `start_zone.blend`, скрипт генерации `build_start_zone.py`, палитры, описание дизайн-системы. Godot эту папку не импортирует |
 | `.github/workflows/` | автосборка веб-версии и публикация на GitHub Pages |
 
