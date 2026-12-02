@@ -37,6 +37,44 @@ for o in bpy.data.objects:
         o.name = "Arena_" + o.name
 
 
+def remove_blocks_before_stairs():
+    """Убирает каменные блоки обрыва, которые торчат перед нижними ступенями лестницы
+    (там, где дорожка подходит к арене). Просьба Art: «убери камень перед лестницей»."""
+    o = bpy.data.objects.get("Cliffs")
+    if o is None:
+        return
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    seen, doomed = set(), []
+    for v in bm.verts:
+        if v in seen:
+            continue
+        comp, stack = [], [v]
+        seen.add(v)
+        while stack:
+            a = stack.pop()
+            comp.append(a)
+            for e in a.link_edges:
+                b = e.other_vert(a)
+                if b not in seen:
+                    seen.add(b)
+                    stack.append(b)
+        pts = [o.matrix_world @ x.co for x in comp]
+        cx = sum(p.x for p in pts) / len(pts)
+        ymax = max(p.y for p in pts)
+        zmax = max(p.z for p in pts)
+        # Лестница: x 0..4.6, низ у y = -12.8; верх дорожки на z = -2.5.
+        if -0.2 < cx < 4.6 and ymax < -11.0 and zmax > -2.6:
+            doomed.extend(comp)
+    bmesh.ops.delete(bm, geom=doomed, context="VERTS")
+    bm.to_mesh(o.data)
+    bm.free()
+    print("removed stair blocks, verts:", len(doomed))
+
+
+remove_blocks_before_stairs()
+
+
 def base_color(mat):
     """Основной цвет материала из нод toon-шейдера Art (первая нода Mix, вход A)."""
     nt = mat.node_tree
