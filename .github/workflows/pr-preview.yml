@@ -1,0 +1,87 @@
+# Проверка и тестовая версия каждого Pull Request.
+# - Игра должна собираться в веб-версию (иначе проверка красная).
+# - Сборка публикуется по ссылке https://<сайт>/preview/pr-N/ (это делает «Deploy to GitHub Pages»),
+#   ссылка появляется комментарием в PR. После слияния или закрытия PR превью удаляется.
+name: PR preview
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.7.1"
+  GODOT_RELEASE: "stable"
+
+jobs:
+  build:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Godot
+        uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          release: ${{ env.GODOT_RELEASE }}
+
+      - name: Version number
+        run: |
+          SHA=$(git rev-parse --short HEAD)
+          sed -i "s/const VERSION := \"dev\"/const VERSION := \"тест PR #${{ github.event.pull_request.number }} ($SHA)\"/" scripts/build_info.gd
+
+      - name: Export Web
+        run: |
+          godot --headless --import || true
+          mkdir -p preview/web
+          godot --headless --export-release "Web" preview/web/index.html 2>&1 | tee export.log
+          test -f preview/web/index.pck
+          if grep -E "SCRIPT ERROR|Parse Error" export.log; then exit 1; fi
+
+      - name: Cache busting
+        run: |
+          python3 - preview/web/index.html "$(git rev-parse --short HEAD)" <<'PY'
+          import sys
+          path, v = sys.argv[1:3]
+          s = open(path, encoding="utf-8").read()
+          tag = '<script src="index.js"></script>'
+          assert tag in s, "index.js script tag not found"
+          patch = ("<script>(function(){var v='%s';var f=window.fetch;window.fetch=function(u,o){"
+                   "if(typeof u==='string'&&/\\.(pck|wasm)$/.test(u)){u+='?v='+v;}return f.call(this,u,o);};})();</script>\n"
+                   % v)
+          s = s.replace(tag, patch + '<script src="index.js?v=%s"></script>' % v, 1)
+          open(path, "w", encoding="utf-8").write(s)
+          PY
+
+      - name: Preview info
+        # Превью публикуются только для веток этого репозитория (не для форков).
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        run: printf 'pr=%s\naction=build\n' "${{ github.event.pull_request.number }}" > preview/meta.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ github.event.pull_request.head.repo.full_name == github.repository && 'preview' || 'build-only' }}
+          path: preview
+          retention-days: 7
+
+  remove:
+    # PR влит или закрыт — убираем тестовую версию.
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir -p preview
+          printf 'pr=%s\naction=remove\n' "${{ github.event.pull_request.number }}" > preview/meta.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview
+          path: preview
+          retention-days: 1
