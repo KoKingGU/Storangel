@@ -103,7 +103,7 @@ target = NodePath("../Player")
 transform = Transform3D(1, 0, 0, 0, 0.743145, 0.669131, 0, -0.669131, 0.743145, 0, 26.765224, 29.725793)
 projection = 1
 current = true
-size = 19.5
+size = 17.0
 near = 1.0
 far = 200.0
 
