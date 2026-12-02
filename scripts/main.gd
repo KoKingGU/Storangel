@@ -18,8 +18,6 @@ const PORTAL_RADIUS := 4.0
 
 var _portal: Node3D
 var _painted: Node3D
-var _painted_wanted := true   # игрок хочет спрайты (клавиша P)
-var _default_view := true     # камера в стандартном ракурсе — только тогда спрайты выглядят верно
 var _water_cache := {}
 
 
@@ -34,7 +32,6 @@ func _ready() -> void:
 	# Камера должна стоять на месте, чтобы спрайты повернулись к ней: ставим rig на игрока сразу.
 	$CameraRig.global_position = _player.global_position
 	_painted = PaintedProps.build(_level, _camera)
-	$CameraRig.view_changed.connect(_on_view_changed)
 
 
 func _process(_delta: float) -> void:
@@ -43,26 +40,12 @@ func _process(_delta: float) -> void:
 
 
 func set_painted(enabled: bool) -> void:
-	_painted_wanted = enabled
-	_update_painted()
+	if _painted:
+		PaintedProps.set_enabled(_level, _painted, enabled)
 
 
 func is_painted() -> bool:
-	return _painted_wanted
-
-
-func is_painted_visible() -> bool:
 	return _painted != null and _painted.visible
-
-
-func _on_view_changed(is_default: bool) -> void:
-	_default_view = is_default
-	_update_painted()
-
-
-func _update_painted() -> void:
-	if _painted:
-		PaintedProps.set_enabled(_level, _painted, _painted_wanted and _default_view)
 
 
 func _material_for(_mi: MeshInstance3D, surface: int) -> Material:
