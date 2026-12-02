@@ -3,7 +3,7 @@ extends Node3D
 ## - ставит игрока в маркер PlayerSpawn из start_zone.glb;
 ## - заменяет материал M_Stylized на toon-шейдер (цвет из вершин);
 ## - собирает одинаковые модули в MultiMesh (LevelBatcher) — главная оптимизация для веба;
-## - строит рисованные спрайты для колонн и деревьев (PaintedProps), их можно выключить;
+## - деревья и колонны рисуются 3D-моделями (рисованные спрайты PaintedProps выключены по решению Art);
 ## - показывает подсказку у портала (маркер RunPortal_Trigger).
 
 const TOON_MATERIAL := preload("res://shaders/toon_material.tres")
@@ -21,7 +21,6 @@ const GLOW_MAX := 1.3
 @onready var _camera: Camera3D = $CameraRig/Camera3D
 
 var _portal: Node3D
-var _painted: Node3D
 var _water_cache := {}
 var _glow_cache := {}
 
@@ -36,9 +35,9 @@ func _ready() -> void:
 	if _arena:
 		_apply_toon_materials(_arena)
 	LevelBatcher.batch(_level, _material_for)
-	# Камера должна стоять на месте, чтобы спрайты повернулись к ней: ставим rig на игрока сразу.
 	$CameraRig.global_position = _player.global_position
-	_painted = PaintedProps.build(_level, _camera)
+	# Рисованные спрайты-«картонки» (PaintedProps) не строим: Art выбрал 3D-модели.
+	# Вернуть: _painted = PaintedProps.build(_level, _camera)
 	_build_atmosphere()
 
 
