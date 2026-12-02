@@ -1,15 +1,17 @@
 extends Control
-## Корень игры: мир рисуется в SubViewport в пониженном разрешении и растягивается
-## «по пикселям» (лёгкий пиксель-арт и сильная экономия видеокарты в браузере).
+## Корень игры: мир рисуется в SubViewport в родном разрешении экрана (чёткая картинка, без «мыла»).
+## Размер пикселя 2/3 — пиксель-арт и экономия видеокарты на слабых компьютерах.
 ##
 ## Клавиши:
-##   1 / 2 / 3 — размер пикселя (1 = чёткая картинка, 2 = лёгкий пиксель, 3 = крупный пиксель)
+##   1 / 2 / 3 — размер пикселя (1 = чёткая картинка, по умолчанию; 2 = лёгкий пиксель; 3 = крупный пиксель)
 ##   P         — рисованные спрайты колонн и деревьев вкл/выкл (сравнить с 3D)
 ##   F3        — показать/скрыть FPS и статистику
 ## Если FPS долго ниже 30, размер пикселя сам увеличивается (до 3).
 
-@export_range(1, 3) var pixel_size := 2
+@export_range(1, 3) var pixel_size := 1
 @export var auto_quality := true
+## Больше этого числа пикселей мир не рисуется (огромные экраны): дальше картинка растягивается.
+const MAX_PIXELS := 1920 * 1200
 
 @onready var _container: SubViewportContainer = $Game
 @onready var _viewport: SubViewport = $Game/Viewport
@@ -24,6 +26,7 @@ var _fps_smooth := 60.0
 
 func _ready() -> void:
 	_apply_pixel_size()
+	get_viewport().size_changed.connect(_apply_pixel_size)
 	_world.hint = $UI/Hint
 	($UI/Version as Label).text = "версия " + BuildInfo.VERSION
 
@@ -53,7 +56,7 @@ func _process(delta: float) -> void:
 			_low_fps_time = 0.0
 			_apply_pixel_size()
 	if _stats.visible:
-		_stats.text = "FPS %d  |  пиксель %d (%dx%d)  |  вызовов отрисовки %d  |  спрайты %s\n1/2/3 — пиксель, P — спрайты, F3 — скрыть" % [
+		_stats.text = "FPS %d  |  пиксель %d (мир %dx%d)  |  вызовов отрисовки %d  |  спрайты %s\n1/2/3 — пиксель, P — спрайты, F3 — скрыть" % [
 			fps, pixel_size, _viewport.size.x, _viewport.size.y,
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 			"вкл" if _world.is_painted() else "выкл",
@@ -61,8 +64,23 @@ func _process(delta: float) -> void:
 
 
 func _apply_pixel_size() -> void:
-	_container.stretch_shrink = pixel_size
+	# Раньше мир рисовался в разрешении от 1280×720 и растягивался на экран — отсюда «мыло».
+	# Теперь размер считается в настоящих пикселях окна (с учётом Retina/масштаба браузера).
+	var logical := get_viewport_rect().size
+	var phys := Vector2(get_window().size)
+	if logical.x < 1.0 or phys.x < 1.0:
+		return
+	var target := phys / float(pixel_size)
+	var k := minf(1.0, sqrt(float(MAX_PIXELS) / maxf(1.0, target.x * target.y)))
+	target = (target * k).floor()
+	_container.stretch = false
+	_container.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_viewport.size = Vector2i(target)
+	_container.size = target
+	_container.scale = logical / target
+	# Пиксель-арт — без сглаживания при растягивании; чёткая картинка 1:1 — фильтр не важен.
+	_container.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if pixel_size > 1 else CanvasItem.TEXTURE_FILTER_LINEAR
 	# Сглаживание краёв нужно только для чёткой картинки; в пиксельной оно лишнее.
 	_viewport.msaa_3d = Viewport.MSAA_2X if pixel_size == 1 else Viewport.MSAA_DISABLED
-	# Контур в пикселях низкого разрешения: при крупном пикселе тоньше, чтобы не «жирнел».
-	_outline.set_shader_parameter("thickness", 1.5 if pixel_size == 1 else 1.0)
+	# Толщина контура в пикселях растёт с разрешением, чтобы на большом экране линия не была ниточкой.
+	_outline.set_shader_parameter("thickness", clampf(target.y / 720.0 * 1.6, 1.0, 3.0))

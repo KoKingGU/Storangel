@@ -6,7 +6,7 @@ shader_type spatial;
 render_mode unshaded, fog_disabled, depth_draw_never, cull_disabled;
 
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
-uniform vec4 outline_color : source_color = vec4(0.11, 0.16, 0.08, 1.0);
+uniform vec4 outline_color : source_color = vec4(0.09, 0.07, 0.13, 1.0);
 uniform float thickness : hint_range(0.5, 4.0) = 1.5;   // в пикселях
 uniform float depth_threshold : hint_range(0.001, 1.0) = 0.04; // относительный скачок глубины
 uniform float fade_far = 400.0;

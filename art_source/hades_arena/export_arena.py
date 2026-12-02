@@ -65,13 +65,13 @@ def uses_attribute(mat):
     return mat.node_tree is not None and any(n.type == "ATTRIBUTE" for n in mat.node_tree.nodes)
 
 
-GAMMA = 1.5
+GAMMA = 1.0
 
 
 def gamma(c):
-    """Подгонка яркости под рендер Art: toon-шейдер игры делает pow(COLOR, 1/2.2),
-    а экспорт Blender 5 пишет цвета без сдвига, и арена выходила слишком светлой.
-    Степень 1.5 подобрана по сравнению с Renders/Arena_Preview.png."""
+    """Цвета пишутся как есть (линейные, как в материалах Blender). Шейдер игры
+    повторяет материалы Art (тень/полутень/свет, пятна), поэтому подгонка не нужна (GAMMA = 1).
+    Раньше, со старым toon-шейдером, здесь стояло 1.5."""
     return tuple(max(0.0, x) ** GAMMA for x in c)
 
 

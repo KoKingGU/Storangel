@@ -26,7 +26,24 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BAKES = os.path.join(ROOT, "art_source", "sprite_bakes")
 OUT = os.path.join(ROOT, "assets", "sprites")
 OUT_SCALE = 0.5  # итоговая плотность = 48 px/м
-INK = np.array([0.11, 0.16, 0.08])  # как outline_color в outline_post.gdshader
+INK = np.array([0.09, 0.07, 0.13])  # как outline_color в outline_post.gdshader
+
+# Тона как в материалах HadesArena.blend (Art) и в shaders/toon_vertex_color.gdshader:
+# цвет × холодная тень / тёплый свет, полутень = смесь 45/55. Считается в линейном цвете.
+SHADOW_STONE = np.array([0.36, 0.32, 0.54])
+SHADOW_LEAF = np.array([0.24, 0.35, 0.45])
+LIT = np.array([1.06, 1.02, 0.92])
+MOTTLE_LIGHT = np.array([1.12, 1.109, 1.053])
+
+
+def to_lin(c):
+    c = np.clip(c, 0, 1)
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def to_srgb(c):
+    c = np.clip(c, 0, 1)
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
 
 
 def load(path):
@@ -44,11 +61,16 @@ def shift(rgb, dh, ds, dv):
 
 
 def tones(albedo):
+    """тень, полутень, свет, светлое пятно — для одного цвета (sRGB) или картинки."""
+    a = to_lin(np.asarray(albedo, dtype=np.float64))
+    leaf = np.clip((a[..., 1:2] - np.maximum(a[..., 0:1], a[..., 2:3])) * 6.0 / 0.45, 0, 1) if a.ndim > 1 \
+        else np.clip((a[1] - max(a[0], a[2])) * 6.0 / 0.45, 0, 1)
+    sh = SHADOW_STONE + (SHADOW_LEAF - SHADOW_STONE) * leaf
     return (
-        shift(albedo, +0.05, 1.15, 0.48),  # тень: в сторону сине-зелёного
-        shift(albedo, +0.01, 1.08, 0.76),
-        shift(albedo, -0.03, 0.95, 1.0),  # свет: в сторону жёлтого
-        shift(albedo, -0.05, 0.7, 1.18),  # блик
+        to_srgb(a * sh),
+        to_srgb(a * (sh * 0.45 + LIT * 0.55)),
+        to_srgb(a * LIT),
+        to_srgb(a * LIT * MOTTLE_LIGHT),
     )
 
 
@@ -73,8 +95,9 @@ def leaf_poly(cx, cy, r, ang):
     return pts
 
 
-LIGHT_DIR = np.array([-0.45, 0.75, 0.5])
-LIGHT_DIR = LIGHT_DIR / np.linalg.norm(LIGHT_DIR)  # сверху-слева-спереди, в осях камеры
+# Направление на солнце в осях камеры (x вправо, y вверх, z к зрителю); как Sun в scenes/main.tscn.
+LIGHT_DIR = np.array([-0.599, 0.414, 0.686])
+LIGHT_DIR = LIGHT_DIR / np.linalg.norm(LIGHT_DIR)
 
 
 def rgb255(c, a=255):
@@ -131,9 +154,7 @@ def paint_solid(flat, shade, mask, ppm, rng):
     h, w = mask.shape
     l = cv2.GaussianBlur(shade.astype(np.float32), (0, 0), ppm * 0.03)
     base = cv2.medianBlur((np.clip(flat[..., :3], 0, 1) * 255).astype(np.uint8), 5).astype(np.float32) / 255
-    sh = base * np.array([0.68, 0.68, 0.78])  # холодная тень
-    mid = base * np.array([0.9, 0.88, 0.86])
-    lt = np.clip(base * np.array([1.08, 1.05, 0.94]), 0, 1)  # тёплый свет
+    sh, mid, lt, _ = tones(base)
     band = np.where(l < 0.08, 0, np.where(l < 0.5, 1, 2))
     out = np.where(band[..., None] == 0, sh, np.where(band[..., None] == 1, mid, lt))
     strokes = np.zeros((h, w), np.float32)
