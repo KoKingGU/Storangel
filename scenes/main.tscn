@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://assets/start_zone/start_zone.glb" id="2_zone"]
@@ -10,6 +10,7 @@
 [ext_resource type="PackedScene" path="res://assets/characters/demon/DemonCharacter.glb" id="8_demon"]
 [ext_resource type="PackedScene" path="res://scenes/map_bounds.tscn" id="9_bounds"]
 [ext_resource type="Script" path="res://scripts/character_select.gd" id="10_select"]
+[ext_resource type="Script" path="res://scripts/training_dummy.gd" id="20_dummy"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.55, 0.75, 0.9, 1)
@@ -84,6 +85,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 41, 2.5, -11.4)
 
 [node name="MapBounds" parent="Game/Viewport/World" instance=ExtResource("9_bounds")]
 
+[node name="TrainingDummy" type="StaticBody3D" parent="Game/Viewport/World"]
+transform = Transform3D(0.470588, 0, -0.882353, 0, 1, 0, 0.882353, 0, 0.470588, -4.5, 0, 6.6)
+script = ExtResource("20_dummy")
+
 [node name="Player" type="CharacterBody3D" parent="Game/Viewport/World" node_paths=PackedStringArray("camera_rig")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 9)
 script = ExtResource("3_player")
@@ -126,7 +131,7 @@ offset_bottom = 40.0
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_colors/font_outline_color = Color(0.1, 0.15, 0.08, 1)
 theme_override_constants/outline_size = 6
-text = "WASD / стрелки — ходьба   ·   J / ЛКМ — удар   ·   C — сменить героя   ·   F3 — FPS и настройки"
+text = "WASD / стрелки — ходьба   ·   J / ЛКМ — удар (3 подряд — комбо)   ·   Tab / ПКМ — захват цели   ·   C — сменить героя   ·   F3 — FPS и настройки"
 
 [node name="Hint" type="Label" parent="UI"]
 visible = false
