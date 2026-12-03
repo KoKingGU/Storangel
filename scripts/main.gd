@@ -30,6 +30,8 @@ const PORTAL_HALF_WIDTH := 1.9
 const PORTAL_DEPTH := 0.6
 
 var _dungeon: Node3D
+const PORTAL_HINT := "Портал в подземелье — войди в арку"
+var _vignette: TextureRect
 var _in_dungeon := false
 var _busy := false
 
@@ -64,6 +66,7 @@ func _ready() -> void:
 	_player.health_changed.connect(_on_health_changed)
 	_player.hurt.connect(_on_player_hurt)
 	_player.died.connect(_on_player_died)
+	_player.gold_changed.connect(_on_gold_changed)
 	if ui:
 		_on_health_changed(_player.hp, _player.max_hp)
 
@@ -167,9 +170,15 @@ func _build_atmosphere() -> void:
 
 
 func _process(_delta: float) -> void:
-	if _portal and hint:
-		hint.visible = not _in_dungeon and not _busy \
-			and _player.global_position.distance_to(_portal.global_position) < PORTAL_RADIUS
+	if hint:
+		if _in_dungeon and _dungeon:
+			# в подземелье — подсказки у сундуков, круга возврата и спуска
+			hint.text = _dungeon.hint_text()
+			hint.visible = not _busy and hint.text != ""
+		elif _portal:
+			hint.text = PORTAL_HINT
+			hint.visible = not _busy \
+				and _player.global_position.distance_to(_portal.global_position) < PORTAL_RADIUS
 	if _portal and not _in_dungeon and not _busy and not _player.dead:
 		var d := _player.global_position - _portal.global_position
 		if absf(d.x) < PORTAL_HALF_WIDTH and absf(d.z) < PORTAL_DEPTH and absf(d.y) < 2.5:
@@ -192,9 +201,10 @@ func _enter_dungeon() -> void:
 			_dungeon.sun_dir = -sun.global_basis.z
 		_dungeon.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(DUNGEON_YAW)), DUNGEON_ORIGIN)
 		add_child(_dungeon)
-		_dungeon.exit_reached.connect(func() -> void: _leave_dungeon(true))
+		_dungeon.ascend_requested.connect(_leave_dungeon)
 		_dungeon.message.connect(_banner)
 	_set_hub_visible(false)
+	_set_vignette(true)
 	_dungeon.visible = true
 	_dungeon.process_mode = Node.PROCESS_MODE_INHERIT
 	_dungeon.enter()
@@ -202,7 +212,7 @@ func _enter_dungeon() -> void:
 	_in_dungeon = true
 	await get_tree().create_timer(0.3).timeout
 	await _fade(0.0, 0.5)
-	_banner("Сад Забвения")
+	_banner(_dungeon.floor_name())
 	_player.controls_enabled = true
 	_busy = false
 
@@ -214,7 +224,7 @@ func _leave_dungeon(victory: bool) -> void:
 	_return_home(_portal_exit_transform() if victory else _spawn_transform())
 	await get_tree().create_timer(0.2).timeout
 	await _fade(0.0, 0.5)
-	_banner("Подземелье пройдено!" if victory else "Героиня вернулась домой")
+	_banner("Подземелье пройдено!" if victory else "Героиня вернулась на поверхность")
 	_player.controls_enabled = true
 	_busy = false
 
@@ -241,6 +251,7 @@ func _return_home(xform: Transform3D) -> void:
 		_dungeon.process_mode = Node.PROCESS_MODE_DISABLED
 	_in_dungeon = false
 	_set_hub_visible(true)
+	_set_vignette(false)
 	_player.heal_full()
 	_player.teleport(xform)
 
@@ -272,6 +283,46 @@ func _portal_exit_transform() -> Transform3D:
 
 
 # ---------------------------------------------------------------- интерфейс
+
+## Затемнение по краям экрана в подземелье (мрачнее, взгляд — к центру) и тёмный фон вместо сиреневого неба.
+func _set_vignette(on: bool) -> void:
+	var env_node := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if env_node and env_node.environment:
+		if not has_meta("sky_color"):
+			set_meta("sky_color", env_node.environment.background_color)
+		env_node.environment.background_color = Color(0.02, 0.015, 0.03) if on else get_meta("sky_color")
+	if ui == null:
+		return
+	if _vignette == null:
+		_vignette = TextureRect.new()
+		_vignette.name = "Vignette"
+		_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_vignette.stretch_mode = TextureRect.STRETCH_SCALE
+		var g := Gradient.new()
+		g.set_color(0, Color(0.02, 0.01, 0.04, 0.0))
+		g.add_point(0.55, Color(0.02, 0.01, 0.04, 0.12))
+		g.set_color(g.get_point_count() - 1, Color(0.02, 0.01, 0.04, 0.82))
+		var tex := GradientTexture2D.new()
+		tex.gradient = g
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.08, 0.5)
+		tex.width = 256
+		tex.height = 256
+		_vignette.texture = tex
+		ui.add_child(_vignette)
+		ui.move_child(_vignette, 0)
+	_vignette.visible = on
+
+
+func _on_gold_changed(gold: int) -> void:
+	var l := ui.get_node_or_null("Gold") as Label if ui else null
+	if l:
+		l.text = "Золото: %d" % gold
+		l.visible = true
+
 
 func _on_health_changed(hp: float, max_hp: float) -> void:
 	var bar := ui.get_node_or_null("HealthBar") if ui else null

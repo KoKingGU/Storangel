@@ -133,7 +133,7 @@ offset_bottom = 40.0
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_colors/font_outline_color = Color(0.1, 0.15, 0.08, 1)
 theme_override_constants/outline_size = 6
-text = "WASD / стрелки — ходьба   ·   J / ЛКМ — удар (3 подряд — комбо)   ·   Tab / ПКМ — захват цели   ·   C — сменить героя   ·   F3 — FPS и настройки"
+text = "WASD / стрелки — ходьба   ·   J / ЛКМ — удар (3 подряд — комбо)   ·   Tab / ПКМ — захват цели   ·   E — действие   ·   C — сменить героя   ·   F3 — FPS и настройки"
 
 [node name="Hint" type="Label" parent="UI"]
 visible = false
@@ -156,7 +156,7 @@ horizontal_alignment = 1
 [node name="Stats" type="Label" parent="UI"]
 visible = false
 offset_left = 16.0
-offset_top = 76.0
+offset_top = 100.0
 offset_right = 900.0
 offset_bottom = 90.0
 theme_override_colors/font_color = Color(1, 1, 0.85, 1)
@@ -185,6 +185,18 @@ offset_right = 278.0
 offset_bottom = 68.0
 mouse_filter = 2
 script = ExtResource("21_hp")
+
+[node name="Gold" type="Label" parent="UI"]
+visible = false
+offset_left = 20.0
+offset_top = 70.0
+offset_right = 300.0
+offset_bottom = 96.0
+theme_override_colors/font_color = Color(1, 0.85, 0.35, 1)
+theme_override_colors/font_outline_color = Color(0.15, 0.08, 0.02, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 18
+text = "Золото: 0"
 
 [node name="HurtFlash" type="ColorRect" parent="UI"]
 anchors_preset = 15

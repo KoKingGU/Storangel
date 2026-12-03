@@ -65,6 +65,8 @@ signal fell_off_map
 signal health_changed(hp: float, max_hp: float)
 signal hurt(amount: float)
 signal died
+## Золото: монеты из горшков и сундуков подземелья.
+signal gold_changed(gold: int)
 
 @export var move_speed := 6.0
 @export var acceleration := 40.0
@@ -78,6 +80,7 @@ signal died
 const HURT_IFRAMES := 0.9
 
 var hp := 100.0
+var gold := 0
 var dead := false
 var _iframes := 0.0
 var _hurt_flash := 0.0
@@ -356,7 +359,7 @@ func _sword_hit(i: int) -> void:
 	var center := global_position + (facing * 1.35 if heavy else Vector3.ZERO)
 	var reach := 2.4 if heavy else float(s.arc[3]) + 0.6
 	var dmg: Array = SWORD_DAMAGE[i]
-	for n in get_tree().get_nodes_in_group("targetable"):
+	for n in get_tree().get_nodes_in_group("targetable") + get_tree().get_nodes_in_group("breakable"):
 		var c := n as Node3D
 		if c == null or not c.is_visible_in_tree() or not c.has_method("take_hit"):
 			continue
@@ -534,6 +537,18 @@ func take_damage(amount: float, from_pos: Vector3) -> void:
 		died.emit()
 
 
+func heal(amount: float) -> void:
+	if dead:
+		return
+	hp = minf(max_hp, hp + amount)
+	health_changed.emit(hp, max_hp)
+
+
+func add_gold(amount: int) -> void:
+	gold += amount
+	gold_changed.emit(gold)
+
+
 func heal_full() -> void:
 	hp = max_hp
 	dead = false
@@ -554,3 +569,5 @@ func teleport(xform: Transform3D) -> void:
 	_combo_left = 0.0
 	if camera_rig:
 		camera_rig.global_position = global_position
+	if _grimoire:
+		_grimoire.snap.call_deferred()   # книга не «летит» за героиней через весь мир
