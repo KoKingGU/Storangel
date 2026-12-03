@@ -12,6 +12,8 @@
 [ext_resource type="Script" path="res://scripts/character_select.gd" id="10_select"]
 [ext_resource type="Script" path="res://scripts/training_dummy.gd" id="20_dummy"]
 
+[ext_resource type="Script" path="res://scripts/hud_health.gd" id="21_hp"]
+
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.55, 0.75, 0.9, 1)
 sky_horizon_color = Color(0.85, 0.9, 0.8, 1)
@@ -131,7 +133,7 @@ offset_bottom = 40.0
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_colors/font_outline_color = Color(0.1, 0.15, 0.08, 1)
 theme_override_constants/outline_size = 6
-text = "WASD / стрелки — ходьба   ·   J / ЛКМ — удар (3 подряд — комбо)   ·   Tab / ПКМ — захват цели   ·   C — сменить героя   ·   F3 — FPS и настройки"
+text = "WASD / стрелки — ходьба   ·   J / ЛКМ — удар (3 подряд — комбо)   ·   Tab / ПКМ — захват цели   ·   E — действие   ·   C — сменить героя   ·   F3 — FPS и настройки"
 
 [node name="Hint" type="Label" parent="UI"]
 visible = false
@@ -148,13 +150,13 @@ theme_override_colors/font_color = Color(1, 0.95, 0.75, 1)
 theme_override_colors/font_outline_color = Color(0.1, 0.15, 0.08, 1)
 theme_override_constants/outline_size = 8
 theme_override_font_sizes/font_size = 22
-text = "Портал забега (скоро)"
+text = "Портал в подземелье — войди в арку"
 horizontal_alignment = 1
 
 [node name="Stats" type="Label" parent="UI"]
 visible = false
 offset_left = 16.0
-offset_top = 40.0
+offset_top = 100.0
 offset_right = 900.0
 offset_bottom = 90.0
 theme_override_colors/font_color = Color(1, 1, 0.85, 1)
@@ -176,6 +178,51 @@ theme_override_colors/font_outline_color = Color(0.1, 0.15, 0.08, 1)
 theme_override_constants/outline_size = 6
 text = "версия dev"
 
+[node name="HealthBar" type="Control" parent="UI"]
+offset_left = 18.0
+offset_top = 44.0
+offset_right = 278.0
+offset_bottom = 68.0
+mouse_filter = 2
+script = ExtResource("21_hp")
+
+[node name="Gold" type="Label" parent="UI"]
+visible = false
+offset_left = 20.0
+offset_top = 70.0
+offset_right = 300.0
+offset_bottom = 96.0
+theme_override_colors/font_color = Color(1, 0.85, 0.35, 1)
+theme_override_colors/font_outline_color = Color(0.15, 0.08, 0.02, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 18
+text = "Золото: 0"
+
+[node name="HurtFlash" type="ColorRect" parent="UI"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.85, 0.05, 0.12, 0)
+
+[node name="Banner" type="Label" parent="UI"]
+visible = false
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -400.0
+offset_top = 90.0
+offset_right = 400.0
+offset_bottom = 140.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(1, 0.93, 0.7, 1)
+theme_override_colors/font_outline_color = Color(0.12, 0.06, 0.2, 1)
+theme_override_constants/outline_size = 10
+theme_override_font_sizes/font_size = 34
+horizontal_alignment = 1
+
 [node name="CharacterSelect" type="Control" parent="UI"]
 layout_mode = 3
 anchors_preset = 15
@@ -184,3 +231,12 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("10_select")
+
+[node name="Fade" type="ColorRect" parent="UI"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.05, 0.03, 0.09, 0)

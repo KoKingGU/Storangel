@@ -23,6 +23,7 @@ func _ready() -> void:
 	_apply_resolution()
 	get_viewport().size_changed.connect(_apply_resolution)
 	_world.hint = $UI/Hint
+	_world.ui = $UI
 	($UI/Version as Label).text = "версия " + BuildInfo.VERSION
 	# За меню выбора уже стоит последний выбранный персонаж; пока меню открыто, игрок не ходит.
 	_player.set_character(Characters.index_of(Characters.load_choice()))

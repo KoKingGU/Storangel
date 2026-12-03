@@ -43,6 +43,12 @@ func _ready() -> void:
 		global_transform = anchor.global_transform
 
 
+## Мгновенно к якорю (после телепорта героини: портал, спуск, возвращение домой).
+func snap() -> void:
+	if anchor and anchor.is_inside_tree():
+		global_transform = anchor.global_transform
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	if anchor:
