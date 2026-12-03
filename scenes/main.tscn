@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://assets/start_zone/start_zone.glb" id="2_zone"]
@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://assets/arena/hades_arena.glb" id="7_arena"]
 [ext_resource type="PackedScene" path="res://assets/characters/demon/DemonCharacter.glb" id="8_demon"]
 [ext_resource type="PackedScene" path="res://scenes/map_bounds.tscn" id="9_bounds"]
+[ext_resource type="Script" path="res://scripts/character_select.gd" id="10_select"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.55, 0.75, 0.9, 1)
@@ -125,7 +126,7 @@ offset_bottom = 40.0
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_colors/font_outline_color = Color(0.1, 0.15, 0.08, 1)
 theme_override_constants/outline_size = 6
-text = "WASD / стрелки — ходьба   ·   F3 — FPS и настройки"
+text = "WASD / стрелки — ходьба   ·   C — сменить героя   ·   F3 — FPS и настройки"
 
 [node name="Hint" type="Label" parent="UI"]
 visible = false
@@ -169,3 +170,12 @@ theme_override_colors/font_color = Color(1, 1, 0.85, 0.7)
 theme_override_colors/font_outline_color = Color(0.1, 0.15, 0.08, 1)
 theme_override_constants/outline_size = 6
 text = "версия dev"
+
+[node name="CharacterSelect" type="Control" parent="UI"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("10_select")
