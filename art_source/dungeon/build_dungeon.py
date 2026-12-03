@@ -521,11 +521,31 @@ LEAF_I = Island("LeafIsle", -15.5, -19.5, 5.2, 4.2, -0.6, 15, 9.0)
 ISLANDS = [ENTRY, MAIN, TERRACE, BASIN_I, LEAF_I]
 
 # мост и дорожки
-BR_X, BR_Y0, BR_Y1 = 0.0, -21.2, -10.6     # лестница: от входного островка (z 0) до главного (z 2)
+BR_X = 0.0
+BR_HALF = 1.6      # полуширина моста (до осей перил)
+
+
+def edge_y(isl, x, step):
+    """Край острова по линии x = const: идём от центра острова, пока точка внутри."""
+    y = isl.cy
+    while isl.inside(x, y, 0.0):
+        y += step
+    return y
+
+
+_xs = [BR_X - BR_HALF + 0.2 * i for i in range(int(BR_HALF * 10) + 1)]
+MAIN_EDGE = {round(x, 2): edge_y(MAIN, x, -0.02) for x in _xs}    # южный край главного острова
+ENTRY_EDGE = {round(x, 2): edge_y(ENTRY, x, 0.02) for x in _xs}   # северный край входного
+# Лестница начинается за 0.4 м до самого дальнего выступа края и заканчивается так же:
+# поверхность пандуса везде выше скалы, а на островах её продолжают ровные площадки.
+BR_Y0 = max(ENTRY_EDGE.values()) + 0.4    # низ лестницы (z 0)
+BR_Y1 = min(MAIN_EDGE.values()) - 0.4     # верх лестницы (z 2)
+STATUE_LOW_Y = {sx: ENTRY_EDGE[round(BR_X + sx * BR_HALF, 2)] - 0.7 for sx in (-1, 1)}
+STATUE_TOP_Y = {sx: MAIN_EDGE[round(BR_X + sx * BR_HALF, 2)] + 0.7 for sx in (-1, 1)}
 RUNE = Vector((2.0, 2.5))
 GATE = Vector((11.5, 14.0))
 GATE_ROT = -0.66
-PATH = [(0, -10.0), (0.6, -5.0), (RUNE.x, RUNE.y - 3.4), (RUNE.x + 3.0, RUNE.y + 3.0), (8.0, 9.5), (GATE.x - 0.5, GATE.y - 1.2)]
+PATH = [(0, -10.6), (0.6, -5.0), (RUNE.x, RUNE.y - 3.4), (RUNE.x + 3.0, RUNE.y + 3.0), (8.0, 9.5), (GATE.x - 0.5, GATE.y - 1.2)]
 # Врата входа у нижнего края; героиня появляется в 5,7 м перед ними — при наклоне камеры 42°
 # невысокая арка (≈4.7 м) её не загораживает.
 ENTRY_GATE = Vector((0.0, -29.3))
@@ -671,16 +691,16 @@ def collider(name, dims, loc, rot_z=0.0, rot=None):
 # --- мост-лестница со статуями на углах перил
 def bridge(mb):
     L = BR_Y1 - BR_Y0
-    n = 13
+    n = 12
     for i in range(n):
         y = BR_Y0 + L * (i + 0.5) / n
-        top = 2.0 * (i + 1) / n
+        top = 2.0 * (i + 0.5) / n   # середина проступи — ровно на линии пандуса
         mb.add(box((2.7, L / n + 0.03, 0.34), (BR_X, y, top - 0.17)),
                lambda c, nn: jit(lin(rng.choice(["tile_0", "tile_2"])), 0.03) if nn.z > 0.5 else jit(lin("tile_edge"), 0.03))
     # мох и лепестки на ступенях
     for i in range(16):
         y = rng.uniform(BR_Y0 + 0.4, BR_Y1 - 0.4)
-        z = 2.0 * math.ceil((y - BR_Y0) / L * n) / n
+        z = 2.0 * (math.floor((y - BR_Y0) / L * n) + 0.5) / n
         mb.add(ico(rng.uniform(0.12, 0.22), (rng.uniform(-1.1, 1.1), y, z), (1.4, 1, 0.25), 0, 0.1),
                solid(rng.choice(["moss", "statue_light", "flower_w"]), 0.05))
     ang = math.atan2(2.0, L)
@@ -689,28 +709,43 @@ def bridge(mb):
     mb.add(box((2.9, math.hypot(L, 2.0) + 0.4, 0.7), (mid.x, mid.y, mid.z - 0.75), (ang, 0, 0)), grad("cliff_3", "marble_mid", -1, 2))
     # перила: толстые, сверху мох
     for sx in (-1, 1):
-        bm = box((0.5, math.hypot(L, 2.0) + 0.5, 0.8), (BR_X + sx * 1.6, mid.y, mid.z + 0.25), (ang, 0, 0))
+        bm = box((0.5, math.hypot(L, 2.0) + 0.1, 0.8), (BR_X + sx * BR_HALF, mid.y, mid.z + 0.25), (ang, 0, 0))
         mb.add(bm, lambda c, nn: jit(lin("moss"), 0.06) if nn.z > 0.6 else jit(lin("marble_mid"), 0.04))
         for k in range(6):
             t = (k + 0.5) / 6
             mb.add(ico(0.22, (BR_X + sx * 1.62, BR_Y0 + L * t, 2.0 * t + 0.68), (1.1, 1.6, 0.5), 0, 0.12), solid("ivy_light"))
-    # опоры на концах (под постаменты статуй)
-    for (y, z) in ((BR_Y0 - 0.1, 0.0), (BR_Y1 + 0.1, 2.0)):
-        for sx in (-1, 1):
-            mb.add(box((0.9, 0.9, 0.7), (BR_X + sx * 1.6, y, z + 0.1)), grad("marble_dark", "marble_mid", z, z + 0.5))
+    # опоры под постаменты статуй (на островах) и ровные куски перил от лестницы до них
+    for sx in (-1, 1):
+        for (y_s, y_end, z) in ((STATUE_LOW_Y[sx], BR_Y0, 0.0), (STATUE_TOP_Y[sx], BR_Y1, 2.0)):
+            mb.add(box((0.9, 0.9, 0.7), (BR_X + sx * BR_HALF, y_s, z + 0.1)), grad("marble_dark", "marble_mid", z, z + 0.5))
+            a, b = sorted((y_s, y_end))
+            if b - a > 0.05:
+                mb.add(box((0.5, b - a + 0.1, 0.8), (BR_X + sx * BR_HALF, (a + b) / 2, z + 0.25)),
+                       lambda c, nn: jit(lin("moss"), 0.06) if nn.z > 0.6 else jit(lin("marble_mid"), 0.04))
 
 
 unique("Bridge", bridge)
 L_br = BR_Y1 - BR_Y0
-ramp_len = math.hypot(L_br + 2.4, 2.0)
-ramp_ang = math.atan2(2.0, L_br + 2.4)
+ramp_len = math.hypot(L_br, 2.0)
+ramp_ang = math.atan2(2.0, L_br)
 rc = Vector((BR_X, (BR_Y0 + BR_Y1) / 2, 1.0)) - Vector((0, -math.sin(ramp_ang), math.cos(ramp_ang))) * 0.2
-# пандус-коллизия под ступенями (по ступеням персонаж идёт как по ровному склону)
-bm = box((2.8, ramp_len, 0.4), (0, 0, 0))
-me = bpy.data.meshes.new("BridgeRamp_col"); bm.to_mesh(me); bm.free()
-ramp = bpy.data.objects.new("BridgeRamp-colonly", me)
-ramp.location = rc; ramp.rotation_euler = (ramp_ang, 0, 0)
-COL_COLL.objects.link(ramp)
+
+
+def col_box(name, dims, loc, rot=(0, 0, 0)):
+    bm = box(dims, (0, 0, 0))
+    me = bpy.data.meshes.new(name + "_col"); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new(name + "-colonly", me)
+    o.location = loc; o.rotation_euler = rot
+    COL_COLL.objects.link(o)
+    return o
+
+
+# Под ступенями — ровный наклонный пандус: верх проходит ровно через (BR_Y0, z 0) и (BR_Y1, z 2),
+# то есть везде выше скал островов. На островах его продолжают ровные площадки на высоте земли
+# (острова у моста выровнены по высоте), поэтому ни на подъёме, ни на стыках нет ступенек.
+col_box("BridgeRamp", (2.9, ramp_len, 0.4), rc, (ramp_ang, 0, 0))
+col_box("BridgeLandingTop", (2.9, 3.0, 0.4), (BR_X, BR_Y1 + 1.5, 2.0 - 0.2))
+col_box("BridgeLandingBottom", (2.9, 3.0, 0.4), (BR_X, BR_Y0 - 1.5, -0.2))
 
 
 # --- врата выхода (золотые, свечение включается, когда враги побеждены)
@@ -845,22 +880,22 @@ def place(mod, x, y, rot=None, scale=1.0, r=1.0, sink=0.08, col=None, z=None):
 
 
 # заняты: мост, врата, руна (центр — место боя), дорожка
-OCC += [(0, -16, 4.0), (GATE.x, GATE.y, 3.6), (ENTRY_GATE.x, ENTRY_GATE.y, 2.8), (RUNE.x, RUNE.y, 3.8), (SPAWN.x, SPAWN.y, 1.6),
+OCC += [(0, (BR_Y0 + BR_Y1) / 2, 4.0), (0, BR_Y1 + 1.5, 1.8), (GATE.x, GATE.y, 3.6), (ENTRY_GATE.x, ENTRY_GATE.y, 2.8), (RUNE.x, RUNE.y, 3.8), (SPAWN.x, SPAWN.y, 1.6),
         (BASIN_I.cx, BASIN_I.cy, 2.6)]
 
 # статуи-чашники на углах перил моста (смотрят наружу, чаши протянуты в стороны)
-for (y, z) in ((BR_Y0 - 0.1, 0.0), (BR_Y1 + 0.1, 2.0)):
-    for sx in (-1, 1):
-        place("statue_bowl", BR_X + sx * 1.6, y, -sx * math.pi / 2, 0.85, 0.6, 0.0, (0.9, 0.9, 3.2), z=z + 0.45)
+for sx in (-1, 1):
+    for (y, z) in ((STATUE_LOW_Y[sx], 0.0), (STATUE_TOP_Y[sx], 2.0)):
+        place("statue_bowl", BR_X + sx * BR_HALF, y, -sx * math.pi / 2, 0.85, 0.6, 0.0, (0.75, 0.75, 3.2), z=z + 0.45)
 
 # фигурные кусты вокруг руны и у дорожки (как на референсе)
 for (x, y) in [(-4.5, 6.0), (7.5, -1.5), (-2.0, -4.5), (6.5, 7.5), (-7.0, -2.0), (12.0, 4.0)]:
-    place("hedge_statue", x, y, rng.uniform(-0.4, 0.4), rng.uniform(0.95, 1.1), 1.0, 0.05, (1.1, 1.1, 2.8))
+    place("hedge_statue", x, y, rng.uniform(-0.4, 0.4), rng.uniform(0.95, 1.1), 1.0, 0.05, (0.95, 0.95, 2.8))
 
 # знамёна
 for (x, y, rz) in [(GATE.x - 4.6, GATE.y - 2.6, GATE_ROT), (GATE.x + 3.0, GATE.y - 4.6, GATE_ROT),
-                   (-2.6, -9.0, 0.2), (2.8, -9.2, -0.2), (-3.4, -27.8, 0.0), (3.4, -27.8, 0.0)]:
-    place("banner", x, y, rz, 1.0, 0.6, 0.02, (0.4, 0.4, 3.4))
+                   (-2.8, BR_Y1 + 2.4, 0.2), (2.9, BR_Y1 + 2.2, -0.2), (-3.4, -27.8, 0.0), (3.4, -27.8, 0.0)]:
+    place("banner", x, y, rz, 1.0, 0.6, 0.02, (0.3, 0.3, 3.4))
 
 # руины и колонны по краям главного острова
 for (m, x, y) in [("column_broken", -12.5, 1.0), ("column_marble", -10.5, 10.5), ("ruin_block", 14.5, -4.0),
@@ -974,8 +1009,12 @@ def bounds():
         if len(run) > 1:
             for j in range(len(run) - 1):
                 wall(run[j], run[j + 1])
-    for sx in (-1, 1):  # вдоль моста, с заходом на острова
-        wall(Vector((BR_X + sx * (gap - 0.05), BR_Y0 - 2.2)), Vector((BR_X + sx * (gap - 0.05), BR_Y1 + 2.2)))
+    for sx in (-1, 1):
+        # вдоль моста: от линии стен входного острова до линии стен главного (+0.15 м перекрытия)
+        x = BR_X + sx * (gap - 0.05)
+        y_lo = edge_y(ENTRY, x, 0.02) - 0.85 - 0.15
+        y_hi = edge_y(MAIN, x, -0.02) + 0.85 + 0.15
+        wall(Vector((x, y_lo)), Vector((x, y_hi)))
     ob = mb.build("DungeonBounds-colonly", COL_COLL)
     return ob
 
@@ -993,7 +1032,9 @@ def marker(name, x, y, dz=0.0, kind="ARROWS"):
 
 
 marker("PlayerSpawn", SPAWN.x, SPAWN.y)
-marker("WaveTrigger", 0.0, -8.0, 0.0, "CUBE")
+_wall_top = max(edge_y(MAIN, BR_X + sx * 1.5, -0.02) for sx in (-1, 1)) + 0.85
+marker("BridgeTop", BR_X, _wall_top + 0.3, 0.0, "CUBE")          # здесь встаёт барьер на время боя
+marker("WaveTrigger", BR_X, _wall_top + 2.0, 0.0, "CUBE")        # дальше — начинается бой
 mx = Matrix.Rotation(GATE_ROT, 3, "Z") @ Vector((0, -0.2, 0))
 marker("ExitGate_Trigger", GATE.x + mx.x, GATE.y + mx.y, 1.0, "CUBE")
 marker("ArenaCenter", RUNE.x, RUNE.y, 0.0, "SPHERE")

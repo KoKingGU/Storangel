@@ -21,10 +21,6 @@ const WAVES := [
 	["shade", "shade", "keeper"],
 	["shade", "keeper", "shade", "shade"],
 ]
-## Бой начинается, когда героиня поднялась по мосту (координата Y из Blender, см. build_dungeon.py).
-const FIGHT_START_Y := -8.6
-## Мост: середина верхнего края (Blender), здесь встаёт барьер на время боя.
-const BARRIER_POS := Vector3(0.0, 2.0, -9.9)
 const EXIT_RADIUS := 1.6
 
 enum Phase { WAITING, FIGHT, CLEARED, DONE }
@@ -39,6 +35,8 @@ var _exit: Node3D
 var _enemy_spawns: Array[Node3D] = []
 var _membrane_mat: StandardMaterial3D
 var _phase := Phase.WAITING
+## Бой начинается, когда героиня прошла маркер WaveTrigger (координата «вверх по карте»).
+var _fight_y := 0.0
 var _wave := -1
 var _spawning := false
 var _enemies_root: Node3D
@@ -54,6 +52,7 @@ func _ready() -> void:
 	_apply_materials(_level)
 	_spawn = _level.find_child("PlayerSpawn", true, false) as Node3D
 	_exit = _level.find_child("ExitGate_Trigger", true, false) as Node3D
+	_fight_y = _map_y((_level.find_child("WaveTrigger", true, false) as Node3D).global_position)
 	var shafts: Array = []
 	for n in _level.find_children("*", "Node3D", true, false):
 		if n.name.begins_with("EnemySpawn_"):
@@ -112,7 +111,7 @@ func _physics_process(delta: float) -> void:
 		_membrane_mat.albedo_color = Color(0.55, 0.92, 1.0).lerp(Color(0.85, 1.0, 1.0), k)
 	match _phase:
 		Phase.WAITING:
-			if _map_y(player.global_position) > FIGHT_START_Y:
+			if _map_y(player.global_position) > _fight_y:
 				_start_fight()
 		Phase.FIGHT:
 			if not _spawning and _alive() == 0:
@@ -270,8 +269,9 @@ func _make_barrier() -> void:
 	_barrier_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_barrier.add_child(_barrier_mesh)
 	_level.add_child(_barrier)
-	# координаты Blender (x, y, z) → узел glTF (x, z, −y)
-	_barrier.position = Vector3(BARRIER_POS.x, BARRIER_POS.y, -BARRIER_POS.z)
+	# маркер BridgeTop стоит сразу за стенками моста — барьер перекрывает проход целиком
+	var top := _level.find_child("BridgeTop", true, false) as Node3D
+	_barrier.global_position = top.global_position
 	_set_barrier(false)
 
 
