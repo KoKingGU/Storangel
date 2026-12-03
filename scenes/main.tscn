@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://assets/start_zone/start_zone.glb" id="2_zone"]
@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://scripts/game_root.gd" id="6_root"]
 [ext_resource type="PackedScene" path="res://assets/arena/hades_arena.glb" id="7_arena"]
 [ext_resource type="PackedScene" path="res://assets/characters/demon/DemonCharacter.glb" id="8_demon"]
+[ext_resource type="PackedScene" path="res://scenes/map_bounds.tscn" id="9_bounds"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.55, 0.75, 0.9, 1)
@@ -79,6 +80,8 @@ directional_shadow_max_distance = 60.0
 
 [node name="Arena" parent="Game/Viewport/World" instance=ExtResource("7_arena")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 41, 2.5, -11.4)
+
+[node name="MapBounds" parent="Game/Viewport/World" instance=ExtResource("9_bounds")]
 
 [node name="Player" type="CharacterBody3D" parent="Game/Viewport/World" node_paths=PackedStringArray("camera_rig")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 9)
