@@ -82,6 +82,8 @@ func _run() -> void:
 	ok(boss.state == "erupt", "босс выскочил (%s)" % boss.state)
 	await frames(2)
 	ok(player.hp < hp0, "стоял на месте — урон от выскока: %.0f" % (hp0 - player.hp))
+	await frames(60)
+	ok(boss.global_position.y < arena.CENTER.y + 0.3, "после выскока босс на земле, а не на голове героя (y %.2f)" % boss.global_position.y)
 
 	print("— босс: нырок, герой бежит")
 	await frames(90)

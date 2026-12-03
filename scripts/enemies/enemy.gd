@@ -95,6 +95,10 @@ func set_loop(names: Array) -> void:
 func find_player() -> Node3D:
 	if player == null or not is_instance_valid(player):
 		player = get_tree().get_first_node_in_group("player") as Node3D
+		# Враг не сталкивается с телом героя: иначе, появившись внутри него (выскок босса из-под земли,
+		# прыжок), он «выталкивался» вверх и стоял у героя на голове. Дистанцию держит сам ИИ.
+		if player is PhysicsBody3D:
+			add_collision_exception_with(player)
 	return player
 
 
