@@ -24,6 +24,7 @@ RPG на Godot 4 (стиль low-poly toon). Сейчас в проекте ст
 а если он всё же упал, возвращается на последнюю безопасную точку — [docs/MAP_BOUNDS.md](docs/MAP_BOUNDS.md).
 
 Про оптимизацию для браузера и рисованный стиль (спрайты вместо колонн и деревьев) — [docs/PERFORMANCE_AND_STYLE.md](docs/PERFORMANCE_AND_STYLE.md).
+Как ускорена загрузка по ссылке (урезанный движок, сжатие, экран загрузки) — [docs/LOADING.md](docs/LOADING.md).
 
 ## Как открыть в Godot
 

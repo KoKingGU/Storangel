@@ -42,6 +42,7 @@ func _ready() -> void:
 	$CameraRig.global_position = _player.global_position
 	# Рисованные спрайты-«картонки» (PaintedProps) не строим: Art выбрал 3D-модели.
 	# Вернуть: _painted = PaintedProps.build(_level, _camera)
+	# (и убрать assets/sprites/* из exclude_filter в export_presets.cfg — сейчас спрайты не попадают в сборку).
 	_build_atmosphere()
 	_prewarm_shaders()
 
@@ -99,6 +100,15 @@ func _prewarm_shaders() -> void:
 	for _f in 4:
 		await get_tree().process_frame
 	holder.queue_free()
+	_notify_page_ready()
+
+
+## В браузере: сказать странице (web/shell.html), что шейдеры прогреты, — она уберёт экран загрузки.
+## Пока шейдеры компилируются, человек видит «Подготовка графики…», а не застывший чёрный экран.
+func _notify_page_ready() -> void:
+	if OS.has_feature("web"):
+		print("[storangel] шейдеры прогреты за %d мс от старта движка" % Time.get_ticks_msec())
+		JavaScriptBridge.eval("window.storangelReady && window.storangelReady()", true)
 
 
 ## У деревянного мостика в start_zone.glb не было коллизии, и игрок проходил сквозь него.

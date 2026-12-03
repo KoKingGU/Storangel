@@ -1,0 +1,82 @@
+# Сборка урезанного шаблона веб-экспорта Godot (движок без лишних модулей → файл .wasm меньше,
+# игра по ссылке грузится быстрее). Настройки — web/template/custom.py.
+#
+# Готовый шаблон кладётся в GitHub Release «web-template-<версия Godot>-<хэш custom.py>».
+# Сборки игры (deploy-pages.yml и pr-preview.yml) скачивают его оттуда, а если его ещё нет —
+# берут обычный шаблон Godot. Сборка занимает около часа, поэтому делается один раз
+# на каждую версию custom.py / Godot.
+name: Web template
+
+on:
+  push:
+    paths:
+      - web/template/**
+      - .github/workflows/web-template.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write   # создать Release с шаблоном
+
+env:
+  GODOT_VERSION: "4.7.1"
+  GODOT_RELEASE: "stable"
+  EM_VERSION: "4.0.11"   # та же версия Emscripten, что у официальных сборок Godot 4.7
+
+concurrency:
+  group: web-template-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Template name
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          H=$(sha256sum web/template/custom.py | cut -c1-10)
+          TAG="web-template-${GODOT_VERSION}-${GODOT_RELEASE}-$H"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "Шаблон $TAG уже собран."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Get Godot source and Emscripten
+        if: steps.tag.outputs.exists != 'true'
+        run: |
+          git clone -q --depth 1 --branch "${GODOT_VERSION}-${GODOT_RELEASE}" https://github.com/godotengine/godot.git ~/godot-src
+          git clone -q --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
+          ~/emsdk/emsdk install "$EM_VERSION"
+          ~/emsdk/emsdk activate "$EM_VERSION"
+          python3 -m pip install --quiet scons
+
+      - name: Build template
+        if: steps.tag.outputs.exists != 'true'
+        run: |
+          source ~/emsdk/emsdk_env.sh
+          cd ~/godot-src
+          # platform/target/lto — только в командной строке: настройки платформы web перекрывают их в custom.py.
+          scons profile="$GITHUB_WORKSPACE/web/template/custom.py" platform=web target=template_release lto=full -j"$(nproc)"
+          ls -la bin/
+          cp bin/godot.web.template_release.wasm32.nothreads.zip "$RUNNER_TEMP/web_nothreads_release.zip"
+          unzip -l "$RUNNER_TEMP/web_nothreads_release.zip"
+
+      - name: Publish template
+        if: steps.tag.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          # Если параллельно уже опубликовали — ничего страшного.
+          gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1 && exit 0
+          gh release create "$TAG" "$RUNNER_TEMP/web_nothreads_release.zip" \
+            -R "${{ github.repository }}" --target "${{ github.sha }}" --prerelease --latest=false \
+            --title "Шаблон веб-экспорта ($TAG)" \
+            --notes "Урезанный шаблон Godot ${GODOT_VERSION} для веб-версии Storangel. Настройки: web/template/custom.py. Собран автоматически (web-template.yml), вручную не трогать."
