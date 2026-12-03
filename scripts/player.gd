@@ -9,6 +9,13 @@ const WALK_ANIM_SPEED := 1.6
 const RUN_ANIM_SPEED := 5.6
 ## Быстрее этой скорости (м/с) — бег, медленнее — шаг.
 const RUN_THRESHOLD := 3.0
+const GRIMOIRE := preload("res://scripts/grimoire.gd")
+## Кость, в которой гримуар, и его положение относительно неё
+## (оси кости руки: y — вдоль пальцев, x — вперёд, z — наружу от ладони).
+const GRIMOIRE_BONE := "LeftHand"
+var grimoire_offset := Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0)).scaled(Vector3.ONE * 0.75), Vector3(0.05, 0.08, 0.05))
+## Пауза между ударами (с).
+const ATTACK_COOLDOWN := 0.5
 
 @export var move_speed := 6.0
 @export var acceleration := 40.0
@@ -18,6 +25,8 @@ const RUN_THRESHOLD := 3.0
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _anim: AnimationPlayer
+var _grimoire: GRIMOIRE
+var _attack_cd := 0.0
 
 @onready var _body: Node3D = $Body
 
@@ -30,6 +39,7 @@ func _ready() -> void:
 			var a := _find_animation(anim_name)
 			if a != "":
 				_anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
+	_attach_grimoire()
 	_apply_toon(_body)
 	_play("Idle", 1.0)
 
@@ -50,6 +60,12 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= _gravity * delta
 
 	move_and_slide()
+
+	_attack_cd = maxf(0.0, _attack_cd - delta)
+	if Input.is_action_just_pressed("attack") and _attack_cd <= 0.0 and _grimoire:
+		_attack_cd = ATTACK_COOLDOWN
+		var facing := Vector3(sin(_body.rotation.y), 0.0, cos(_body.rotation.y))
+		_grimoire.cast(get_parent(), global_position + facing * 1.4 + Vector3.UP * 0.05, facing)
 
 	if dir.length_squared() > 0.001:
 		var target_yaw := atan2(dir.x, dir.z)
@@ -97,3 +113,18 @@ func _apply_toon(root: Node) -> void:
 			if src is BaseMaterial3D:
 				mat.set_shader_parameter("albedo", (src as BaseMaterial3D).albedo_color)
 			mi.set_surface_override_material(i, mat)
+
+
+## Гримуар в левой руке: BoneAttachment3D следует за костью при любой анимации.
+func _attach_grimoire() -> void:
+	var skel := _body.find_child("Skeleton3D", true, false) as Skeleton3D
+	if skel == null or skel.find_bone(GRIMOIRE_BONE) < 0:
+		return
+	var holder := BoneAttachment3D.new()
+	holder.name = "GrimoireHolder"
+	holder.bone_name = GRIMOIRE_BONE
+	skel.add_child(holder)
+	_grimoire = GRIMOIRE.new()
+	_grimoire.name = "Grimoire"
+	_grimoire.transform = grimoire_offset
+	holder.add_child(_grimoire)
