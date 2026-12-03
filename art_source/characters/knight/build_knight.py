@@ -109,6 +109,11 @@ add_bone("TabardF", (0, -0.115, 0.93), (0, -0.125, 0.42), "Hips")
 bpy.ops.object.mode_set(mode="OBJECT")
 
 # ---------------------------------------------------------------- веса от тела демоницы
+# Тело демоницы берём в позе покоя (T-поза): иначе closest_point_on_mesh ищет по телу,
+# согнутому текущей анимацией (Idle, руки опущены), и предплечья/перчатки рыцаря получают
+# веса плеча — локти тогда не сгибаются.
+demon_rig.data.pose_position = "REST"
+bpy.context.view_layer.update()
 SRC_W = []
 gnames = {g.index: g.name for g in demon_body.vertex_groups}
 for v in demon_body.data.vertices:
