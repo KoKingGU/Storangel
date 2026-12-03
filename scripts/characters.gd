@@ -12,14 +12,15 @@ const LIST := [
 		"desc": "Гримуар и огненные шары",
 		"scene": preload("res://assets/characters/demon/DemonCharacter.glb"),
 		"scale": 1.08,
-		"grimoire": true,
+		"weapon": "grimoire",
 	},
 	{
 		"id": "knight",
 		"name": "Рыцарь",
-		"desc": "Латы, плащ и меч",
+		"desc": "Меч: рывок и удар снизу",
 		"scene": preload("res://assets/characters/knight/KnightCharacter.glb"),
 		"scale": 1.08,
+		"weapon": "sword",
 	},
 ]
 

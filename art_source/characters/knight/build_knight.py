@@ -21,7 +21,7 @@ import sys
 
 import bpy  # bpy первым: в pip-модуле bmesh доступен только после него
 import bmesh
-from mathutils import Matrix, Vector, interpolate
+from mathutils import Euler, Matrix, Vector, interpolate
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -615,9 +615,9 @@ def interp_row(z):
     return rows[-1][1:]
 
 
-@piece("Sword", W_rigid({"Hips": 1.0}))
-def build_sword(bm):
-    # Меч в ножнах на левом бедре, клинок уходит назад-вниз.
+@piece("Scabbard", W_rigid({"Hips": 1.0}))
+def build_scabbard(bm):
+    # Пустые ножны на левом бедре (меч у рыцаря в правой руке).
     top = Vector((0.2, -0.04, 0.95))
     bot = Vector((0.24, 0.16, 0.5))
     d = (bot - top).normalized()
@@ -625,15 +625,49 @@ def build_sword(bm):
     tube_path(bm, pts, [0.028, 0.027, 0.025, 0.02], M("LeatherDark"), n=6, flat=0.45)
     tube_path(bm, [bot - d * 0.06, bot + d * 0.02], [0.026, 0.012], M("Steel"), n=6, flat=0.5)
     tube_path(bm, [top - d * 0.0, top + d * 0.05], [0.031, 0.031], M("Gold"), n=6, flat=0.5)
-    # Гарда, рукоять, навершие
-    guard_c = top - d * 0.015
-    side = d.cross(Vector((1, 0, 0))).normalized()
-    tube_path(bm, [guard_c - side * 0.07, guard_c, guard_c + side * 0.07], [0.012, 0.016, 0.012], M("Gold"), n=6)
-    grip0, grip1 = guard_c - d * 0.01, guard_c - d * 0.11
-    tube_path(bm, [grip0, grip1], [0.014, 0.013], M("Leather"), n=6)
-    ellipsoid(bm, grip1 - d * 0.018, (0.022, 0.022, 0.022), M("Gold"), seg=6, rings_n=4)
-    ellipsoid(bm, guard_c - Vector((0, 0.005, 0)) + Vector((0.0, -0.012, 0.0)), (0.01, 0.008, 0.01), M("Navy"),
-              seg=6, rings_n=3)
+
+
+# Меч в правой руке. В T-позе кулак смотрит ладонью вниз, клинок выходит со стороны большого пальца
+# под 45° к руке (вперёд-наружу), лезвия сверху и снизу (ширина клинка по Z). Как на листе персонажа:
+# золотая гарда с загнутыми дужками, синий камень, кожаная рукоять.
+GRIP = Vector((-0.715, 0.0, 1.375))
+BLADE_LEN = 0.88
+GRIP_ROT = rotz(-45)  # клинок по (-0.71, -0.71, 0)
+BLADE_REST_DIR = GRIP_ROT @ Vector((0, -1, 0))
+
+
+class _GripFrame:
+    """Точка в системе рукояти: (x — толщина клинка, y — вдоль клинка (минус — к острию), z — ширина)."""
+    def __add__(self, v):
+        return GRIP + GRIP_ROT @ Vector(v)
+
+
+@piece("Sword", W_rigid({"RightHand": 1.0}))
+def build_sword(bm):
+    g = _GripFrame()
+    # Клинок: ромб в сечении (рёбра по ±Z — лезвия, по ±X — долы), сужается к острию.
+    st = M("Steel")
+    rows = [(-0.075, 0.044, 0.010), (-0.2, 0.042, 0.010), (-0.55, 0.038, 0.009), (-0.78, 0.034, 0.008),
+            (-0.88, 0.022, 0.006), (-0.075 - BLADE_LEN, 0.002, 0.002)]
+    rings = []
+    for y, w, t in rows:
+        rings.append([g + (0, y, w), g + (t, y, 0), g + (0, y, -w), g + (-t, y, 0)])
+    loft(bm, rings, st)
+    # Дол (тёмная полоса) с обеих сторон клинка
+    for sx in (1, -1):
+        box(bm, g + (sx * 0.0085, -0.4, 0), (0.003, 0.56, 0.014), M("SteelDark"), GRIP_ROT)
+    # Гарда: золотые дужки, загнутые к клинку, синий камень в центре
+    gd = M("Gold")
+    tube_path(bm, [g + (0, -0.045, 0.11), g + (0, -0.07, 0.07), g + (0, -0.075, 0.0),
+                   g + (0, -0.07, -0.07), g + (0, -0.045, -0.11)],
+              [0.012, 0.016, 0.02, 0.016, 0.012], gd, n=6)
+    box(bm, g + (0, -0.09, 0), (0.03, 0.04, 0.06), gd, GRIP_ROT)
+    for sx in (1, -1):
+        ellipsoid(bm, g + (sx * 0.017, -0.08, 0), (0.008, 0.013, 0.013), M("Navy"), seg=6, rings_n=3, rot=GRIP_ROT)
+    # Рукоять (кожа) и навершие
+    tube_path(bm, [g + (0, -0.055, 0), g + (0, 0.075, 0)], [0.017, 0.016], M("Leather"), n=6)
+    ellipsoid(bm, g + (0, 0.1, 0), (0.024, 0.026, 0.03), gd, seg=8, rings_n=4, rot=GRIP_ROT)
+    ellipsoid(bm, g + (0, 0.124, 0), (0.01, 0.01, 0.01), M("Navy"), seg=6, rings_n=3)
 
 
 # ---------------------------------------------------------------- сборка мешей
@@ -727,8 +761,11 @@ for p, i in zip(main.data.polygons, poly_idx):
 # ---------------------------------------------------------------- анимации
 from bpy_extras import anim_utils  # noqa: E402
 
-ACTIONS = ["Idle-loop", "Walk-loop", "Run-loop"]
-WIND = {"Idle-loop": (0.03, 0.015), "Walk-loop": (0.12, 0.04), "Run-loop": (0.3, 0.06)}
+LOOPS = ["Idle-loop", "Walk-loop", "Run-loop"]
+ATTACKS = ["Attack1", "Attack2"]
+ACTIONS = LOOPS + ATTACKS
+WIND = {"Idle-loop": (0.03, 0.015), "Walk-loop": (0.12, 0.04), "Run-loop": (0.3, 0.06),
+        "Attack1": (0.14, 0.05), "Attack2": (0.14, 0.05)}
 
 bpy.data.objects.remove(demon_body, do_unlink=True)
 bpy.data.objects.remove(demon_eyes, do_unlink=True)
@@ -738,6 +775,10 @@ rig.data.name = "KnightRig"
 
 rig.animation_data_create()
 rest = {b.name: b.matrix_local.to_3x3() for b in rig.data.bones}
+rest_head = {b.name: b.head_local.copy() for b in rig.data.bones}
+PB = rig.pose.bones
+for pb in PB:
+    pb.rotation_mode = "QUATERNION"
 
 
 def x_rot_in_bone(bone, ang):
@@ -746,47 +787,344 @@ def x_rot_in_bone(bone, ang):
 
 
 def leg_forward_angle(side):
-    hips = rig.pose.bones["Hips"]
-    thigh = rig.pose.bones[side + "UpperLeg"]
+    hips = PB["Hips"]
+    thigh = PB[side + "UpperLeg"]
     d = thigh.tail - thigh.head
     hip_frame = hips.matrix.to_3x3() @ rest["Hips"].inverted()
     d = hip_frame.inverted() @ d
     return math.atan2(-d.y, -d.z)
 
 
-for an in ACTIONS:
+# ---- позы через матрицы костей (в пространстве скелета: перёд -Y, верх +Z, левая сторона +X)
+def upd():
+    bpy.context.view_layer.update()
+
+
+def delta(bone):
+    """Поворот кости относительно её T-позы (в пространстве скелета)."""
+    return PB[bone].matrix.to_3x3() @ rest[bone].inverted()
+
+
+def set_rot(bone, R, head=None):
+    pb = PB[bone]
+    h = head if head is not None else pb.head.copy()
+    pb.matrix = Matrix.Translation(h) @ R.to_4x4()
+    upd()
+
+
+def child_base(parent, bone):
+    """Кость «как в T-позе» относительно уже повёрнутого родителя."""
+    return delta(parent) @ rest[bone]
+
+
+def aim(R, target_dir):
+    """Минимально доворачивает кость (матрица R), чтобы её ось Y смотрела в target_dir."""
+    return R.col[1].normalized().rotation_difference(target_dir.normalized()).to_matrix() @ R
+
+
+def euler(e):
+    return Euler([math.radians(v) for v in e], "XYZ").to_matrix()
+
+
+def two_bone(root, target, l1, l2, hint):
+    d = target - root
+    dist = max(1e-3, min(d.length, (l1 + l2) * 0.998))
+    dn = d.normalized()
+    cos_a = max(-1.0, min(1.0, (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist)))
+    a = math.acos(cos_a)
+    h = hint - dn * hint.dot(dn)
+    h = h.normalized() if h.length > 1e-5 else Vector((0, 0, -1))
+    return root + dn * math.cos(a) * l1 + h * math.sin(a) * l1, root + dn * dist
+
+
+BLADE_LOCAL = rest["RightHand"].inverted() @ BLADE_REST_DIR
+HAND_Y_LOCAL = Vector((0, 1, 0))
+GRIP_ANGLE = HAND_Y_LOCAL.angle(BLADE_LOCAL)  # 45°: клинок к оси кисти
+
+
+def frame_from(y, b):
+    """Матрица поворота по двум осям: Y кости и направлению клинка (ортогонализуется Y)."""
+    y = (y - b * y.dot(b)).normalized()
+    return Matrix((y, b, y.cross(b))).transposed()
+
+
+def hand_with_blade(F, B):
+    """Поворот кисти: клинок точно по B, ось кисти — как можно ближе к предплечью F."""
+    R0 = BLADE_LOCAL.rotation_difference(B).to_matrix()
+    y0 = R0 @ HAND_Y_LOCAL
+    yp = y0 - B * y0.dot(B)
+    fp = F - B * F.dot(B)
+    if yp.length > 1e-5 and fp.length > 1e-5:
+        yp, fp = yp.normalized(), fp.normalized()
+        ang = math.atan2(yp.cross(fp).dot(B), yp.dot(fp))
+        R0 = Matrix.Rotation(ang, 3, B) @ R0
+    return R0
+
+
+def pose_arm(side, wrist, hint, blade=None):
+    up, lo, hand = side + "UpperArm", side + "LowerArm", side + "Hand"
+    l1 = (rest_head[lo] - rest_head[up]).length
+    l2 = (rest_head[hand] - rest_head[lo]).length
+    root = PB[up].head.copy()
+    elbow, wr = two_bone(root, wrist, l1, l2, hint)
+    if blade is not None:
+        # Локоть на окружности возможных положений выбираем так, чтобы кисти не пришлось сильно гнуться
+        # (угол предплечье—клинок близок к хвату 45°), но и не уходить далеко от подсказки hint.
+        b = blade.normalized()
+        dn = (wr - root).normalized()
+        c = root + dn * dn.dot(elbow - root)
+        r = (elbow - c).length
+        e0 = (elbow - c).normalized() if r > 1e-5 else Vector((0, 0, -1))
+        e1 = dn.cross(e0)
+        best = None
+        for k in range(36):
+            a = 2 * math.pi * k / 36
+            e = c + (e0 * math.cos(a) + e1 * math.sin(a)) * r
+            F = (wr - e).normalized()
+            dev = abs(F.angle(b) - GRIP_ANGLE)
+            score = dev + 0.5 * min(a, 2 * math.pi - a)
+            if best is None or score < best[0]:
+                best = (score, e)
+        elbow = best[1]
+    set_rot(up, aim(child_base(side + "Shoulder", up), elbow - root))
+    set_rot(lo, aim(child_base(up, lo), wr - elbow))
+    if blade is None:
+        set_rot(hand, child_base(lo, hand))
+        return
+    F = (wr - elbow).normalized()
+    set_rot(hand, hand_with_blade(F, blade.normalized()))
+
+
+def pose_leg(side, ankle, yaw):
+    up, lo, foot = side + "UpperLeg", side + "LowerLeg", side + "Foot"
+    l1 = (rest_head[lo] - rest_head[up]).length
+    l2 = (rest_head[foot] - rest_head[lo]).length
+    root = PB[up].head.copy()
+    sx = 1.0 if side == "Left" else -1.0
+    hint = euler((0, 0, yaw)) @ Vector((sx * 0.25, -1, 0))
+    knee, an = two_bone(root, ankle, l1, l2, hint)
+    set_rot(up, aim(child_base("Hips", up), knee - root))
+    set_rot(lo, aim(child_base(up, lo), an - knee))
+    fdir = euler((0, 0, yaw)) @ Vector((0, -0.92, -0.39))
+    set_rot(foot, aim(child_base(lo, foot), fdir))
+
+
+def chest_point(side, off):
+    """Точка относительно плечевого сустава в системе груди (как если бы грудь стояла прямо)."""
+    return PB[side + "UpperArm"].head + delta("Chest") @ Vector(off)
+
+
+def chest_dir(v):
+    return delta("Chest") @ Vector(v)
+
+
+def fix_quat(bone, prev):
+    q = PB[bone].rotation_quaternion
+    if bone in prev and prev[bone].dot(q) < 0:
+        PB[bone].rotation_quaternion = -q
+    prev[bone] = PB[bone].rotation_quaternion.copy()
+
+
+ARM_BONES = [s + b for s in ("Left", "Right") for b in ("Shoulder", "UpperArm", "LowerArm", "Hand")]
+BODY_BONES = ["Hips", "Spine", "Chest", "Neck", "Head"] + ARM_BONES + \
+    [s + b for s in ("Left", "Right") for b in ("UpperLeg", "LowerLeg", "Foot")]
+
+
+def lerp(a, b, t):
+    return Vector(a).lerp(Vector(b), t)
+
+
+def locomotion_arms(an):
+    """Руки при ходьбе/беге/в стойке: левая работает в такт шагам (локоть согнут), правая держит меч
+    клинком назад-вниз (на бегу) или вперёд-вниз (в стойке)."""
     act = bpy.data.actions[an]
     slot = act.slots[0]
     cb = anim_utils.action_get_channelbag_for_slot(act, slot)
     for fc in list(cb.fcurves):
+        if any(('"%s"' % b) in fc.data_path for b in ARM_BONES):
+            cb.fcurves.remove(fc)
+    rig.animation_data.action = act
+    rig.animation_data.action_slot = slot
+    f0, f1 = int(act.frame_range[0]), int(act.frame_range[1])
+    # Фаза шага по ногам: s > 0 — правая нога впереди (значит левая рука впереди).
+    raw = []
+    for f in range(f0, f1 + 1):
+        bpy.context.scene.frame_set(f)
+        upd()
+        raw.append(leg_forward_angle("Right") - leg_forward_angle("Left"))
+    m = max(1e-3, max(abs(r) for r in raw))
+    amp = {"Run-loop": 1.0, "Walk-loop": 0.7, "Idle-loop": 0.0}[an]
+    prev = {}
+    for k, f in enumerate(range(f0, f1 + 1)):
+        bpy.context.scene.frame_set(f)
+        upd()
+        sph = raw[k] / m * amp
+        t = (sph + 1.0) / 2.0
+        for side in ("Left", "Right"):
+            set_rot(side + "Shoulder", child_base("Chest", side + "Shoulder"))
+        if an == "Idle-loop":
+            pose_arm("Left", chest_point("Left", (0.07, -0.03, -0.43)), chest_dir((0.4, 0.6, 0.0)))
+            pose_arm("Right", chest_point("Right", (-0.05, -0.17, -0.37)), chest_dir((-0.5, 0.6, -0.2)),
+                     chest_dir((-0.06, -0.72, -0.69)))
+        else:
+            lift = math.sin(math.pi * t) * 0.03
+            lw = lerp((0.06, 0.17, -0.37), (0.0, -0.21, -0.24), t) + Vector((0, 0, lift))
+            pose_arm("Left", chest_point("Left", lw), chest_dir((0.3, 0.7, -0.3)))
+            rw = lerp((-0.04, -0.13, -0.34), (-0.07, 0.07, -0.39), t)
+            blade = lerp((-0.22, 0.62, -0.75), (-0.25, 0.78, -0.57), t).normalized()
+            if an == "Walk-loop":
+                blade = lerp((-0.1, -0.55, -0.83), (-0.12, -0.35, -0.93), t).normalized()
+            pose_arm("Right", chest_point("Right", rw), chest_dir((-0.4, 0.6, -0.3)), chest_dir(blade))
+        for b in ARM_BONES:
+            fix_quat(b, prev)
+            PB[b].keyframe_insert("rotation_quaternion", frame=f, group=b)
+
+
+GUARD = {
+    "hips": (0, 0, -0.03), "hips_rot": (0, 0, 0), "spine": (3, 0, 0), "chest": (0, 0, 0),
+    "feet": {"Left": ((0.13, 0.03, 0.08), 12), "Right": ((-0.13, -0.05, 0.08), -12)},
+    "Right": ((-0.22, -0.2, 0.96), (-0.5, 0.6, -0.2), (-0.06, -0.72, -0.69)),
+    "Left": ((0.24, -0.04, 0.93), (0.4, 0.6, 0.0), None),
+}
+
+
+def P(base=GUARD, **kw):
+    d = dict(base)
+    d.update(kw)
+    return d
+
+
+# Удар 1 — рывок с горизонтальным взмахом справа налево (как в видео: замах назад, выпад, широкая дуга).
+A1_KEYS = [
+    (1, GUARD),
+    (6, P(hips=(0, 0.05, -0.12), hips_rot=(0, 0, -22), spine=(6, 0, -15), chest=(4, 0, -22),
+          feet={"Left": ((0.15, -0.18, 0.08), 15), "Right": ((-0.18, 0.22, 0.08), -35)},
+          Right=((-0.42, 0.26, 1.07), (-0.3, 0.2, -1), (-0.3, 0.9, 0.3)),
+          Left=((0.12, -0.4, 1.12), (0.6, 0, -0.6), None))),
+    (9, P(hips=(0, -0.16, -0.2), hips_rot=(0, 0, -6), spine=(14, 0, 0), chest=(4, 0, 0),
+          feet={"Left": ((0.14, 0.28, 0.1), 20), "Right": ((-0.16, -0.4, 0.08), -10)},
+          Right=((-0.56, -0.24, 1.06), (-0.2, 0.5, -1), (-0.96, -0.25, 0.02)),
+          Left=((0.3, 0.02, 1.0), (0.4, 0.5, -0.6), None))),
+    (11, P(hips=(0, -0.28, -0.24), hips_rot=(0, 0, 14), spine=(16, 0, 10), chest=(4, 0, 10),
+           feet={"Left": ((0.14, 0.28, 0.1), 20), "Right": ((-0.16, -0.4, 0.08), -10)},
+           Right=((-0.05, -0.62, 1.05), (-0.3, 0.3, -1), (0.55, -0.83, 0.02)),
+           Left=((0.42, 0.16, 1.1), (0, 1, 0), None))),
+    (14, P(hips=(0, -0.28, -0.22), hips_rot=(0, 0, 22), spine=(14, 0, 12), chest=(4, 0, 12),
+           feet={"Left": ((0.14, 0.28, 0.1), 20), "Right": ((-0.16, -0.4, 0.08), -10)},
+           Right=((0.34, -0.42, 1.0), (0, 0.3, -1), (0.85, 0.45, -0.1)),
+           Left=((0.4, 0.26, 1.05), (0, 1, 0), None))),
+    (19, P(hips=(0, -0.2, -0.16), hips_rot=(0, 0, 25), spine=(10, 0, 8), chest=(2, 0, 8),
+           feet={"Left": ((0.14, 0.22, 0.09), 18), "Right": ((-0.15, -0.32, 0.08), -10)},
+           Right=((0.1, -0.4, 0.95), (-0.2, 0.5, -1), (0.4, -0.3, -0.87)),
+           Left=((0.34, 0.12, 0.98), (0.3, 1, 0), None))),
+    (26, GUARD),
+]
+
+# Удар 2 — присед и удар снизу вверх (вертикальная дуга перед собой), меч над головой.
+A2_KEYS = [
+    (1, GUARD),
+    (6, P(hips=(0, 0.0, -0.32), hips_rot=(0, 0, -16), spine=(22, 0, -6), chest=(10, 0, -6),
+          feet={"Left": ((0.2, -0.15, 0.08), 20), "Right": ((-0.2, 0.15, 0.08), -30)},
+          Right=((-0.32, 0.12, 0.56), (-0.6, 0.3, 0), (-0.3, 0.75, -0.55)),
+          Left=((0.28, -0.26, 0.76), (0.6, 0, -0.6), None))),
+    (9, P(hips=(0, -0.08, -0.25), hips_rot=(0, 0, -4), spine=(16, 0, 0), chest=(6, 0, 0),
+          feet={"Left": ((0.2, -0.15, 0.08), 20), "Right": ((-0.2, 0.15, 0.08), -30)},
+          Right=((-0.12, -0.45, 0.62), (-0.6, 0.4, 0), (-0.02, -0.75, -0.65)),
+          Left=((0.3, -0.1, 0.8), (0.6, 0.4, -0.4), None))),
+    (11, P(hips=(0, -0.12, -0.03), hips_rot=(0, 0, 2), spine=(-4, 0, 0), chest=(-8, 0, 0),
+           feet={"Left": ((0.16, 0.14, 0.1), 15), "Right": ((-0.15, -0.24, 0.08), -12)},
+           Right=((-0.08, -0.45, 1.45), (-0.8, 0.3, 0), (-0.02, -0.45, 0.89)),
+           Left=((0.36, 0.1, 1.0), (0.5, 0.6, -0.3), None))),
+    (13, P(hips=(0, -0.12, 0.0), hips_rot=(0, 0, 2), spine=(-10, 0, 0), chest=(-10, 0, 0),
+           feet={"Left": ((0.16, 0.14, 0.1), 15), "Right": ((-0.15, -0.24, 0.08), -12)},
+           Right=((-0.1, -0.12, 1.74), (-0.8, 0, 0), (-0.02, 0.6, 0.8)),
+           Left=((0.38, 0.12, 1.02), (0.5, 0.6, -0.3), None))),
+    (18, P(hips=(0, -0.1, -0.04), hips_rot=(0, 0, 0), spine=(-6, 0, 0), chest=(-6, 0, 0),
+           feet={"Left": ((0.16, 0.14, 0.1), 15), "Right": ((-0.15, -0.24, 0.08), -12)},
+           Right=((-0.12, -0.08, 1.68), (-0.8, 0, 0), (-0.05, 0.7, 0.71)),
+           Left=((0.36, 0.1, 1.0), (0.5, 0.6, -0.3), None))),
+    (30, GUARD),
+]
+
+
+def apply_pose(spec):
+    # Таз: смещение и поворот, позвоночник и грудь — дополнительные повороты относительно родителя.
+    set_rot("Hips", euler(spec["hips_rot"]) @ rest["Hips"], rest_head["Hips"] + Vector(spec["hips"]))
+    set_rot("Spine", delta("Hips") @ euler(spec["spine"]) @ rest["Spine"])
+    set_rot("Chest", delta("Spine") @ euler(spec["chest"]) @ rest["Chest"])
+    set_rot("Neck", child_base("Chest", "Neck"))
+    z = spec["hips_rot"][2] + spec["spine"][2] + spec["chest"][2]
+    x = spec["spine"][0] + spec["chest"][0]
+    set_rot("Head", delta("Neck") @ euler((-x * 0.5, 0, -z * 0.6)) @ rest["Head"])
+    for side in ("Left", "Right"):
+        set_rot(side + "Shoulder", child_base("Chest", side + "Shoulder"))
+    for side in ("Left", "Right"):
+        ankle, yaw = spec["feet"][side]
+        pose_leg(side, Vector(ankle), yaw)
+    for side in ("Left", "Right"):
+        wrist, hint, blade = spec[side]
+        pose_arm(side, Vector(wrist), Vector(hint), Vector(blade) if blade else None)
+
+
+def make_attack(name, keys):
+    act = bpy.data.actions.new(name)
+    rig.animation_data.action = act
+    for pb in PB:
+        pb.location = (0, 0, 0)
+        pb.rotation_quaternion = (1, 0, 0, 0)
+    upd()
+    prev = {}
+    for f, spec in keys:
+        bpy.context.scene.frame_set(f)
+        apply_pose(spec)
+        for b in BODY_BONES:
+            fix_quat(b, prev)
+            PB[b].keyframe_insert("rotation_quaternion", frame=f, group=b)
+        PB["Hips"].keyframe_insert("location", frame=f, group="Hips")
+    act.frame_range = (keys[0][0], keys[-1][0])
+    act.use_frame_range = True
+    return act
+
+
+for an in LOOPS:
+    act = bpy.data.actions[an]
+    cb = anim_utils.action_get_channelbag_for_slot(act, act.slots[0])
+    for fc in list(cb.fcurves):
         if any(k in fc.data_path for k in ('"LeftWing', '"RightWing', '"Tail')):
             cb.fcurves.remove(fc)
+    locomotion_arms(an)
+make_attack("Attack1", A1_KEYS)
+make_attack("Attack2", A2_KEYS)
+
+for an in ACTIONS:
+    act = bpy.data.actions[an]
+    slot = act.slots[0]
     rig.animation_data.action = act
     rig.animation_data.action_slot = slot
     f0, f1 = int(act.frame_range[0]), int(act.frame_range[1])
     period = f1 - f0
     base, amp = WIND[an]
     for b in ("Cape1", "Cape2", "Cape3", "TabardF"):
-        rig.pose.bones[b].rotation_mode = "QUATERNION"
-        rig.pose.bones[b].rotation_quaternion = (1, 0, 0, 0)
+        PB[b].rotation_quaternion = (1, 0, 0, 0)
     tab_keys = []
     for f in range(f0, f1 + 1):
         bpy.context.scene.frame_set(f)
-        bpy.context.view_layer.update()
+        upd()
         fwd = max(leg_forward_angle("Left"), leg_forward_angle("Right"))
         tab_keys.append((f, -max(0.0, fwd + 0.04)))
     for f, a in tab_keys:
-        pb = rig.pose.bones["TabardF"]
+        pb = PB["TabardF"]
         pb.rotation_quaternion = x_rot_in_bone("TabardF", a)
         pb.keyframe_insert("rotation_quaternion", frame=f, group="TabardF")
+    cycles = 2 if an in LOOPS else 1
     for f in range(f0, f1 + 1):
         ph = 2 * math.pi * (f - f0) / period
         # Плащ: поднят ветром назад (+Y) и колышется с частотой шагов (2 шага за цикл).
-        a1 = base + amp * math.sin(2 * ph)
-        a2 = base * 0.3 + amp * 1.2 * math.sin(2 * ph - 0.9)
-        a3 = base * 0.2 + amp * 1.4 * math.sin(2 * ph - 1.8)
+        a1 = base + amp * math.sin(cycles * ph)
+        a2 = base * 0.3 + amp * 1.2 * math.sin(cycles * ph - 0.9)
+        a3 = base * 0.2 + amp * 1.4 * math.sin(cycles * ph - 1.8)
         for b, a in (("Cape1", a1), ("Cape2", a2), ("Cape3", a3)):
-            pb = rig.pose.bones[b]
+            pb = PB[b]
             pb.rotation_quaternion = x_rot_in_bone(b, a)
             pb.keyframe_insert("rotation_quaternion", frame=f, group=b)
 

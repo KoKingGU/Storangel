@@ -2,7 +2,9 @@ extends CharacterBody3D
 ## Игрок — один из персонажей Characters.LIST (демоница или рыцарь), выбирается в меню (character_select.gd).
 ## Ходьба WASD / стрелками относительно поворота камеры, анимации Idle / Walk / Run из .glb,
 ## материалы модели заменяются на toon-шейдер персонажей (тот же свет, что у локации).
-## Удар гримуаром — только у персонажа с "grimoire": true (демоница).
+## Удар (J / ЛКМ): у демоницы ("weapon": "grimoire") — огненный шар из гримуара,
+## у рыцаря ("weapon": "sword") — комбо из двух ударов мечом (анимации Attack1 / Attack2 из .glb).
+
 ## Скорость (м/с), при которой анимация играет с обычной скоростью (шаг ног совпадает с движением).
 const WALK_ANIM_SPEED := 1.6
 const RUN_ANIM_SPEED := 5.6
@@ -16,6 +18,19 @@ const ATTACK_COOLDOWN := 0.55
 const CAST_GESTURE := preload("res://scripts/cast_gesture.gd")
 ## Момент жеста «Cast», когда руки выброшены вперёд и вылетает шар (кадр 9 из 17 при 30 fps).
 const CAST_RELEASE := 0.27
+## Комбо мечом (как в видео-референсе): 1 — рывок с горизонтальным взмахом, 2 — присед и удар снизу вверх.
+## slash — момент появления следа (с), sweep — сколько длится взмах, combo — с какого момента
+## можно перейти ко второму удару, lunge — [начало, конец, скорость м/с] рывка вперёд.
+## Дуга следа: arc = [от°, до°, внутр. радиус, внеш. радиус], center — центр дуги у героя (+Z — вперёд),
+## vertical — дуга в вертикальной плоскости (удар снизу вверх).
+const SWORD_COMBO := [
+	{"anim": "Attack1", "slash": 0.16, "sweep": 0.2, "combo": 0.38, "lunge": [0.12, 0.38, 5.0],
+		"arc": [-115.0, 95.0, 0.5, 2.0], "center": Vector3(0.0, 1.1, 0.3), "vertical": false},
+	{"anim": "Attack2", "slash": 0.24, "sweep": 0.2, "combo": 9.0, "lunge": [0.2, 0.4, 2.0],
+		"arc": [-75.0, 150.0, 0.5, 1.95], "center": Vector3(-0.15, 0.95, 0.15), "vertical": true},
+]
+## Сколько секунд после конца удара ещё можно продолжить комбо.
+const COMBO_GRACE := 0.25
 
 ## Страховка от падения: невидимые стены (scenes/map_bounds.tscn) не пускают за край карты,
 ## но если персонаж всё же оказался ниже FALL_Y, он возвращается на последнюю безопасную точку.
@@ -47,6 +62,16 @@ var _anim: AnimationPlayer
 var _grimoire: GRIMOIRE
 var _attack_cd := 0.0
 var _gesture: CAST_GESTURE
+## Оружие текущего персонажа: "grimoire" или "sword".
+var _weapon := "grimoire"
+## Удар мечом: номер в SWORD_COMBO (-1 — не бьёт), время с начала удара, нажат ли следующий удар.
+var _swing := -1
+var _swing_t := 0.0
+var _swing_len := 0.0
+var _swing_slashed := false
+var _swing_next := false
+var _since_swing := 99.0
+var _last_swing := -1
 var _safe_points: Array[Vector3] = []
 var _safe_timer := 0.0
 
@@ -64,6 +89,7 @@ func _ready() -> void:
 	Characters.apply_toon(_body)
 	_attach_grimoire()
 	_setup_gesture()
+	add_child(SwordSlash.make_prewarm_holder())
 	_play("Idle", 1.0)
 
 
@@ -82,7 +108,9 @@ func set_character(index: int) -> void:
 	var model := Characters.instantiate(index)
 	_body.add_child(model)
 	_anim = Characters.find_anim_player(model)
-	if Characters.LIST[index].get("grimoire", false):
+	_swing = -1
+	_weapon = str(Characters.LIST[index].get("weapon", ""))
+	if _weapon == "grimoire":
 		_attach_grimoire()
 		_setup_gesture()
 	_play("Idle", 1.0)
@@ -98,6 +126,8 @@ func _physics_process(delta: float) -> void:
 	dir = dir.normalized() * min(input.length(), 1.0)
 
 	var target := dir * move_speed
+	if _swing >= 0:
+		target = _swing_velocity()
 	velocity.x = move_toward(velocity.x, target.x, acceleration * delta)
 	velocity.z = move_toward(velocity.z, target.z, acceleration * delta)
 	if is_on_floor():
@@ -110,7 +140,12 @@ func _physics_process(delta: float) -> void:
 		_track_safe_position(delta)
 
 	_attack_cd = maxf(0.0, _attack_cd - delta)
-	if controls_enabled and Input.is_action_just_pressed("attack") and _attack_cd <= 0.0 and _grimoire:
+	var attack_pressed := controls_enabled and Input.is_action_just_pressed("attack")
+	if _weapon == "sword":
+		_update_sword(delta, attack_pressed, dir)
+		if _swing >= 0:
+			return
+	elif attack_pressed and _attack_cd <= 0.0 and _grimoire:
 		_attack_cd = ATTACK_COOLDOWN
 		if _gesture:
 			_gesture.play()
@@ -129,6 +164,65 @@ func _physics_process(delta: float) -> void:
 		_play("Walk", clampf(speed / WALK_ANIM_SPEED, 0.6, 2.0))
 	else:
 		_play("Idle", 1.0)
+
+
+## Комбо мечом: первый удар по нажатию, второй — если нажать ещё раз во время первого.
+func _update_sword(delta: float, pressed: bool, dir: Vector3) -> void:
+	_since_swing += delta
+	if _swing < 0:
+		if pressed:
+			# Сразу после первого удара второе нажатие продолжает комбо, иначе — снова первый удар.
+			_start_swing(1 if _since_swing < COMBO_GRACE and _last_swing == 0 else 0, dir)
+		return
+	_swing_t += delta
+	var s: Dictionary = SWORD_COMBO[_swing]
+	if pressed and _swing + 1 < SWORD_COMBO.size():
+		_swing_next = true
+	if not _swing_slashed and _swing_t >= float(s.slash):
+		_swing_slashed = true
+		_spawn_slash(s)
+	if _swing_next and _swing_t >= float(s.combo):
+		_start_swing(_swing + 1, dir)
+	elif _swing_t >= _swing_len:
+		_last_swing = _swing
+		_swing = -1
+		_since_swing = 0.0
+
+
+func _start_swing(i: int, dir: Vector3) -> void:
+	var s: Dictionary = SWORD_COMBO[i]
+	var a := _find_animation(str(s.anim))
+	if a == "":
+		return
+	# Если зажато направление — бьём туда (поворот сразу, как в Hades).
+	if dir.length_squared() > 0.001:
+		_body.rotation.y = atan2(dir.x, dir.z)
+	_swing = i
+	_swing_t = 0.0
+	_swing_slashed = false
+	_swing_next = false
+	_swing_len = _anim.get_animation(a).length
+	_anim.speed_scale = 1.0
+	_anim.play(a, 0.06)
+	_anim.seek(0.0, true)
+
+
+## Рывок вперёд в момент удара.
+func _swing_velocity() -> Vector3:
+	var lunge: Array = SWORD_COMBO[_swing].lunge
+	if _swing_t >= float(lunge[0]) and _swing_t <= float(lunge[1]):
+		return Vector3(sin(_body.rotation.y), 0.0, cos(_body.rotation.y)) * float(lunge[2])
+	return Vector3.ZERO
+
+
+func _spawn_slash(s: Dictionary) -> void:
+	var arc: Array = s.arc
+	var xf := _body.global_transform.orthonormalized()
+	xf.origin = _body.global_transform * Vector3(s.center)
+	if s.vertical:
+		# Плоскость дуги — вертикальная, вдоль взгляда: локальная +X дуги смотрит вверх.
+		xf.basis = xf.basis * Basis(Vector3.BACK, PI / 2.0)
+	SwordSlash.spawn(get_parent(), xf, arc[0], arc[1], arc[2], arc[3], float(s.sweep))
 
 
 ## Запоминает безопасные точки и, если персонаж провалился ниже FALL_Y, возвращает его назад.
