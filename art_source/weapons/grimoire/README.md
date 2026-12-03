@@ -8,6 +8,7 @@
 - Цвет — материалами без текстур; в игре они переводятся на `shaders/toon_character.gdshader`.
 - Центр модели — середина книги; корешок по −X, высота книги по оси Z (Godot).
 
-В игре: `scripts/grimoire.gd` висит на кости `LeftHand` (`BoneAttachment3D`, положение — `grimoire_offset`
-в `scripts/player.gd`). Удар (J / ЛКМ) раскрывает книгу на 0.45 с и рисует круг руны на земле
-(`shaders/rune_flash.gdshader`).
+В игре: `scripts/grimoire.gd` — книга парит у левого плеча (якорь `GRIMOIRE_ANCHOR` в `scripts/player.gd`),
+догоняет его с задержкой и покачивается (idle). Удар (J / ЛКМ) раскрывает книгу на 0.5 с и выпускает
+`scripts/fireball.gd` — гранёный рубиновый шар с оболочкой, лентами и осколками (`shaders/fireball_core.gdshader`,
+`shaders/fireball_glow.gdshader`), в конце — вспышка-звезда и разлёт осколков.
