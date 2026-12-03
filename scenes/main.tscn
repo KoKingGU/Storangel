@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://assets/start_zone/start_zone.glb" id="2_zone"]
@@ -11,6 +11,8 @@
 [ext_resource type="PackedScene" path="res://scenes/map_bounds.tscn" id="9_bounds"]
 [ext_resource type="Script" path="res://scripts/character_select.gd" id="10_select"]
 [ext_resource type="Script" path="res://scripts/training_dummy.gd" id="20_dummy"]
+[ext_resource type="Script" path="res://scripts/enemy_test_arena.gd" id="21_arena"]
+[ext_resource type="Script" path="res://scripts/combat_hud.gd" id="22_hud"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.55, 0.75, 0.9, 1)
@@ -89,6 +91,11 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 41, 2.5, -11.4)
 transform = Transform3D(0.470588, 0, -0.882353, 0, 1, 0, 0.882353, 0, 0.470588, -4.5, 0, 6.6)
 script = ExtResource("20_dummy")
 
+[node name="EnemyTestArena" type="Node3D" parent="Game/Viewport/World" node_paths=PackedStringArray("player", "camera_rig")]
+script = ExtResource("21_arena")
+player = NodePath("../Player")
+camera_rig = NodePath("../CameraRig")
+
 [node name="Player" type="CharacterBody3D" parent="Game/Viewport/World" node_paths=PackedStringArray("camera_rig")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 9)
 script = ExtResource("3_player")
@@ -131,7 +138,7 @@ offset_bottom = 40.0
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_colors/font_outline_color = Color(0.1, 0.15, 0.08, 1)
 theme_override_constants/outline_size = 6
-text = "WASD / стрелки — ходьба   ·   J / ЛКМ — удар (3 подряд — комбо)   ·   Tab / ПКМ — захват цели   ·   C — сменить героя   ·   F3 — FPS и настройки"
+text = "WASD / стрелки — ходьба   ·   J / ЛКМ — удар (3 подряд — комбо)   ·   Tab / ПКМ — захват цели   ·   T — арена с врагами   ·   C — сменить героя   ·   F3 — FPS"
 
 [node name="Hint" type="Label" parent="UI"]
 visible = false
@@ -175,6 +182,37 @@ theme_override_colors/font_color = Color(1, 1, 0.85, 0.7)
 theme_override_colors/font_outline_color = Color(0.1, 0.15, 0.08, 1)
 theme_override_constants/outline_size = 6
 text = "версия dev"
+
+[node name="CombatHud" type="Control" parent="UI"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("22_hud")
+
+[node name="ArenaPanel" type="Label" parent="UI"]
+visible = false
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -720.0
+offset_top = -120.0
+offset_right = -16.0
+offset_bottom = -12.0
+grow_horizontal = 0
+grow_vertical = 0
+vertical_alignment = 2
+theme_override_colors/font_color = Color(1, 0.95, 0.8, 1)
+theme_override_colors/font_outline_color = Color(0.1, 0.05, 0.1, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 17
+horizontal_alignment = 2
+text = "Испытательная площадка"
 
 [node name="CharacterSelect" type="Control" parent="UI"]
 layout_mode = 3

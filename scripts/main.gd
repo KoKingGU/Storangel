@@ -31,6 +31,7 @@ func _ready() -> void:
 	var spawn := _level.find_child("PlayerSpawn", true, false) as Node3D
 	if spawn:
 		_player.global_position = spawn.global_position + Vector3.UP * 0.5
+	_player.respawn_point = _player.global_position
 	_portal = _level.find_child("RunPortal_Trigger", true, false) as Node3D
 
 	_stretch_trees(_level)
