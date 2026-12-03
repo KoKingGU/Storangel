@@ -9,6 +9,14 @@ const WALK_ANIM_SPEED := 1.6
 const RUN_ANIM_SPEED := 5.6
 ## Быстрее этой скорости (м/с) — бег, медленнее — шаг.
 const RUN_THRESHOLD := 3.0
+const GRIMOIRE := preload("res://scripts/grimoire.gd")
+## Где парит гримуар относительно героини (её +X — левая сторона, +Z — вперёд).
+const GRIMOIRE_ANCHOR := Vector3(0.85, 1.3, 0.15)
+## Пауза между ударами (с).
+const ATTACK_COOLDOWN := 0.55
+const CAST_GESTURE := preload("res://scripts/cast_gesture.gd")
+## Момент жеста «Cast», когда руки выброшены вперёд и вылетает шар (кадр 9 из 17 при 30 fps).
+const CAST_RELEASE := 0.27
 
 ## Страховка от падения: невидимые стены (scenes/map_bounds.tscn) не пускают за край карты,
 ## но если персонаж всё же оказался ниже FALL_Y, он возвращается на последнюю безопасную точку.
@@ -33,6 +41,9 @@ signal fell_off_map
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _anim: AnimationPlayer
+var _grimoire: GRIMOIRE
+var _attack_cd := 0.0
+var _gesture: CAST_GESTURE
 var _safe_points: Array[Vector3] = []
 var _safe_timer := 0.0
 
@@ -48,6 +59,8 @@ func _ready() -> void:
 			if a != "":
 				_anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 	_apply_toon(_body)
+	_attach_grimoire()
+	_setup_gesture()
 	_play("Idle", 1.0)
 
 
@@ -69,6 +82,15 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if respawn_enabled:
 		_track_safe_position(delta)
+
+	_attack_cd = maxf(0.0, _attack_cd - delta)
+	if Input.is_action_just_pressed("attack") and _attack_cd <= 0.0 and _grimoire:
+		_attack_cd = ATTACK_COOLDOWN
+		if _gesture:
+			_gesture.play()
+			get_tree().create_timer(CAST_RELEASE).timeout.connect(_release_cast)
+		else:
+			_release_cast()
 
 	if dir.length_squared() > 0.001:
 		var target_yaw := atan2(dir.x, dir.z)
@@ -133,3 +155,39 @@ func _apply_toon(root: Node) -> void:
 			if src is BaseMaterial3D:
 				mat.set_shader_parameter("albedo", (src as BaseMaterial3D).albedo_color)
 			mi.set_surface_override_material(i, mat)
+
+
+## Гримуар парит у левого плеча и догоняет точку-якорь с лёгкой задержкой (сам в мире, top_level).
+func _attach_grimoire() -> void:
+	var anchor := Node3D.new()
+	anchor.name = "GrimoireAnchor"
+	anchor.position = GRIMOIRE_ANCHOR
+	_body.add_child(anchor)
+	_grimoire = GRIMOIRE.new()
+	_grimoire.name = "Grimoire"
+	_grimoire.anchor = anchor
+	add_child(_grimoire)
+	_apply_toon(_grimoire)
+
+
+
+## Выстрел в момент, когда руки выброшены вперёд (направление берём на этот момент).
+func _release_cast() -> void:
+	if _grimoire == null:
+		return
+	var facing := Vector3(sin(_body.rotation.y), 0.0, cos(_body.rotation.y))
+	var ignore: Array[RID] = [get_rid()]
+	_grimoire.cast(get_parent(), facing, ignore)
+
+
+## Жест рук при ударе — модификатор скелета поверх Idle / Walk / Run (scripts/cast_gesture.gd).
+func _setup_gesture() -> void:
+	var skel := _body.find_child("Skeleton3D", true, false) as Skeleton3D
+	if skel == null or _anim == null:
+		return
+	_gesture = CAST_GESTURE.new()
+	_gesture.name = "CastGesture"
+	skel.add_child(_gesture)
+	if not _gesture.setup(_anim):
+		_gesture.queue_free()
+		_gesture = null

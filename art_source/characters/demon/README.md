@@ -8,7 +8,8 @@
 - Скелет 30 костей, имена по стандарту Godot `SkeletonProfileHumanoid` (Hips, Spine, Chest, Neck, Head,
   LeftUpperArm, LeftLowerArm, LeftHand, LeftUpperLeg …) + `Root`, крылья `LeftWing1/2`, `RightWing1/2`,
   хвост `Tail1…Tail6`. Чужие гуманоидные анимации (например, Mixamo) переносятся через Retarget → BoneMap.
-- Анимации: `Idle-loop`, `Walk-loop`, `Run-loop` (Godot при импорте убирает `-loop` и включает повтор).
+- Анимации: `Idle-loop`, `Walk-loop`, `Run-loop`, `Cast` (жест удара, 17 кадров: замах — выброс рук на кадре 9 — возврат;
+  в игре играет только для корпуса, рук и крыльев через `scripts/cast_gesture.gd`) (Godot при импорте убирает `-loop` и включает повтор).
   Бег — анимация Running с Mixamo (`Mixamo_Running.fbx`, In Place, 30 fps), перенесена на скелет демоницы
   в Blender (поворот каждой кости относительно T-позы); крылья прижаты назад и подрагивают, хвост поднят — добавлено поверх.
   Цикл 38 кадров (два шага по ~0.63 с), шаг ног совпадает со скоростью ~5.6 м/с (`RUN_ANIM_SPEED` в `scripts/player.gd`).
