@@ -9,9 +9,10 @@ const LIST := [
 	{
 		"id": "demon",
 		"name": "Демоница",
-		"desc": "Крылья, хвост и рога",
+		"desc": "Гримуар и огненные шары",
 		"scene": preload("res://assets/characters/demon/DemonCharacter.glb"),
 		"scale": 1.08,
+		"grimoire": true,
 	},
 	{
 		"id": "knight",

@@ -126,7 +126,7 @@ offset_bottom = 40.0
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_colors/font_outline_color = Color(0.1, 0.15, 0.08, 1)
 theme_override_constants/outline_size = 6
-text = "WASD / стрелки — ходьба   ·   C — сменить героя   ·   F3 — FPS и настройки"
+text = "WASD / стрелки — ходьба   ·   J / ЛКМ — удар гримуаром (демоница)   ·   C — сменить героя   ·   F3 — FPS и настройки"
 
 [node name="Hint" type="Label" parent="UI"]
 visible = false
