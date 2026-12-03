@@ -20,6 +20,8 @@ var direction := Vector3.FORWARD
 var exclude: Array[RID] = []
 ## Захваченная цель (узел с aim_point()), может быть null.
 var target: Node3D
+## Тяжёлый шар (добивание комбо): крупная цифра урона и сильнее качает цель.
+var heavy := false
 
 var _traveled := 0.0
 var _t := 0.0
@@ -103,7 +105,7 @@ func _physics_process(delta: float) -> void:
 		global_position = hit.position - direction * radius * 0.6
 		var c: Object = hit.collider
 		if c and c.has_method("take_hit"):
-			c.take_hit(randf_range(damage_min, damage_max), direction)
+			c.take_hit(randf_range(damage_min, damage_max), direction, heavy)
 		_explode()
 		return
 	global_position = from + step

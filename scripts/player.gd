@@ -12,8 +12,15 @@ const RUN_THRESHOLD := 3.0
 const GRIMOIRE := preload("res://scripts/grimoire.gd")
 ## Где парит гримуар относительно героини (её +X — левая сторона, +Z — вперёд).
 const GRIMOIRE_ANCHOR := Vector3(0.85, 1.3, 0.15)
-## Пауза между ударами (с).
-const ATTACK_COOLDOWN := 0.55
+## Комбо из трёх ударов (J / ЛКМ подряд):
+##   1 — шар одной рукой (случайно левой или правой), 2 — шар другой рукой,
+##   3 — добивание обеими руками: веер из трёх шаров, центральный большой и бьёт сильнее.
+## COMBO_BUSY — сколько длится удар (с), раньше следующий не начнётся; нажатие в это время
+## запоминается и выполняется сразу после. COMBO_WINDOW — сколько ждём следующего нажатия
+## после удара, иначе комбо начинается сначала. После добивания — пауза FINISHER_RECOVERY.
+const COMBO_BUSY := [0.0, 0.36, 0.36, 0.5]
+const COMBO_WINDOW := 0.6
+const FINISHER_RECOVERY := 0.35
 const CAST_GESTURE := preload("res://scripts/cast_gesture.gd")
 ## Момент жеста «Cast», когда руки выброшены вперёд и вылетает шар (кадр 9 из 17 при 30 fps).
 const CAST_RELEASE := 0.27
@@ -47,7 +54,11 @@ signal fell_off_map
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _anim: AnimationPlayer
 var _grimoire: GRIMOIRE
-var _attack_cd := 0.0
+var _combo_step := 0        # последний выполненный удар комбо (0 — ещё не было)
+var _combo_left := 0.0      # сколько ещё можно продолжить комбо (с)
+var _busy := 0.0            # сколько ещё длится текущий удар (с)
+var _queued := false        # нажали во время удара — выполнить следующий сразу после
+var _last_side := "Left"
 var _gesture: CAST_GESTURE
 ## Захваченная цель (null — нет захвата).
 var locked_target: Node3D
@@ -96,14 +107,7 @@ func _physics_process(delta: float) -> void:
 		_toggle_lock()
 	_update_lock()
 
-	_attack_cd = maxf(0.0, _attack_cd - delta)
-	if Input.is_action_just_pressed("attack") and _attack_cd <= 0.0 and _grimoire:
-		_attack_cd = ATTACK_COOLDOWN
-		if _gesture:
-			_gesture.play()
-			get_tree().create_timer(CAST_RELEASE).timeout.connect(_release_cast)
-		else:
-			_release_cast()
+	_update_combo(delta)
 
 	if locked_target:
 		# С захватом всегда смотрим на цель (идём боком / спиной вперёд)
@@ -188,8 +192,48 @@ func _attach_grimoire() -> void:
 
 
 
+## Комбо: приём нажатий, очередь и окно продолжения.
+func _update_combo(delta: float) -> void:
+	_busy = maxf(0.0, _busy - delta)
+	_combo_left = maxf(0.0, _combo_left - delta)
+	if _grimoire == null:
+		return
+	if Input.is_action_just_pressed("attack"):
+		if _busy > 0.0:
+			_queued = true
+		else:
+			_attack()
+	elif _queued and _busy <= 0.0:
+		_queued = false
+		_attack()
+
+
+func _attack() -> void:
+	var step := 1
+	if _combo_left > 0.0 and _combo_step < 3:
+		step = _combo_step + 1
+	_combo_step = step
+	_busy = COMBO_BUSY[step]
+	_combo_left = _busy + COMBO_WINDOW
+	var side: String
+	match step:
+		1: side = "Left" if randf() < 0.5 else "Right"
+		2: side = "Right" if _last_side == "Left" else "Left"
+		_: side = "Both"
+	_last_side = side
+	if step == 3:
+		_busy += FINISHER_RECOVERY
+		_combo_left = 0.0
+		_queued = false
+	if _gesture:
+		_gesture.play(side)
+		get_tree().create_timer(CAST_RELEASE).timeout.connect(_release_cast.bind(step == 3))
+	else:
+		_release_cast(step == 3)
+
+
 ## Выстрел в момент, когда руки выброшены вперёд (направление берём на этот момент).
-func _release_cast() -> void:
+func _release_cast(finisher := false) -> void:
 	if _grimoire == null:
 		return
 	var facing := Vector3(sin(_body.rotation.y), 0.0, cos(_body.rotation.y))
@@ -198,7 +242,7 @@ func _release_cast() -> void:
 	if t:
 		var to := t.global_position - global_position
 		facing = Vector3(to.x, 0.0, to.z).normalized()
-	_grimoire.cast(get_parent(), facing, ignore, t)
+	_grimoire.cast(get_parent(), facing, ignore, t, finisher)
 
 
 ## Жест рук при ударе — модификатор скелета поверх Idle / Walk / Run (scripts/cast_gesture.gd).

@@ -28,6 +28,13 @@ var _flash := 0.0
 var _body_mats: Array[ShaderMaterial] = []
 var _bar: MeshInstance3D
 var _bar_mat: ShaderMaterial
+var _stack := 0          # сколько цифр появилось почти одновременно — следующую ставим выше
+var _stack_time := 0.0
+## Попадания почти в один момент (веер добивания) складываются в одну цифру.
+const MERGE_TIME := 0.15
+var _merge_label: Label3D
+var _merge_amount := 0.0
+var _merge_time := 0.0
 
 
 func _ready() -> void:
@@ -90,7 +97,8 @@ func aim_point() -> Vector3:
 
 
 ## Получить удар: amount — урон, from_dir — направление полёта снаряда.
-func take_hit(amount: float, from_dir: Vector3 = Vector3.ZERO) -> void:
+## heavy — тяжёлый удар (добивание комбо): крупнее цифра, сильнее качнётся.
+func take_hit(amount: float, from_dir: Vector3 = Vector3.ZERO, heavy := false) -> void:
 	hp = maxf(0.0, hp - amount)
 	_since_hit = 0.0
 	_flash = 1.0
@@ -99,8 +107,8 @@ func take_hit(amount: float, from_dir: Vector3 = Vector3.ZERO) -> void:
 		d = d.normalized()
 		# Наклон «от удара»: вокруг оси, перпендикулярной направлению
 		var axis := Vector3.UP.cross(d)
-		_tilt_vel += Vector2(axis.x, axis.z) * 2.6
-	_spawn_number(amount)
+		_tilt_vel += Vector2(axis.x, axis.z) * (4.5 if heavy else 2.6)
+	_spawn_number(amount, heavy)
 	if hp <= 0.0:
 		# «Сломали» — сильнее качнётся и сразу начнёт восстанавливаться
 		_tilt_vel *= 1.6
@@ -109,6 +117,10 @@ func take_hit(amount: float, from_dir: Vector3 = Vector3.ZERO) -> void:
 
 func _process(delta: float) -> void:
 	_since_hit += delta
+	_stack_time -= delta
+	_merge_time -= delta
+	if _stack_time <= 0.0:
+		_stack = 0
 	if _since_hit >= regen_delay and hp < max_hp:
 		hp = minf(max_hp, hp + max_hp * delta * 1.5)
 	var v := hp / max_hp
@@ -143,7 +155,14 @@ func _toon(c: Color) -> ShaderMaterial:
 
 
 ## Всплывающая цифра урона.
-func _spawn_number(amount: float) -> void:
+func _spawn_number(amount: float, heavy := false) -> void:
+	if _merge_time > 0.0 and is_instance_valid(_merge_label):
+		_merge_amount += amount
+		_merge_label.text = str(int(round(_merge_amount)))
+		if heavy:
+			_merge_label.font_size = 104
+			_merge_label.modulate = Color(1.0, 0.55, 0.25)
+		return
 	var l := Label3D.new()
 	l.text = str(int(round(amount)))
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -154,10 +173,19 @@ func _spawn_number(amount: float) -> void:
 	l.outline_size = 18
 	l.pixel_size = 0.008
 	l.modulate = Color(1.0, 0.9, 0.55)
+	if heavy:
+		l.font_size = 104
+		l.modulate = Color(1.0, 0.55, 0.25)
 	l.outline_modulate = Color(0.35, 0.02, 0.08)
 	l.top_level = true
 	add_child(l)
-	l.global_position = aim_point() + Vector3(randf_range(-0.35, 0.35), 0.5, randf_range(-0.35, 0.35))
+	# Одновременные попадания (веер добивания) — цифры лесенкой, чтобы не налезали друг на друга
+	l.global_position = aim_point() + Vector3(randf_range(-0.35, 0.35), 0.5 + _stack * 0.42, randf_range(-0.35, 0.35))
+	_stack += 1
+	_stack_time = 0.25
+	_merge_label = l
+	_merge_amount = amount
+	_merge_time = MERGE_TIME
 	var tw := l.create_tween().set_parallel(true)
 	l.scale = Vector3.ONE * 1.5
 	tw.tween_property(l, "scale", Vector3.ONE, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
