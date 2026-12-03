@@ -1,18 +1,32 @@
 # Враги подземелья
 
 Сделаны в Blender по референсам от Art. Модели процедурные: каждое существо собирается скриптом
-из простых форм (эллипсоиды, конусы, «перья» шерсти и плавники), привязанных к костям скелета, и
+из простых форм (эллипсоиды, конусы, изогнутые «перья» шерсти и плавники), привязанных к костям скелета, и
 получает анимации ключевыми позами. Поменять пропорции, цвета или позы можно в скрипте и пересобрать.
 
-| Враг | Скрипт сборки | В игре | Анимации |
-| --- | --- | --- | --- |
-| Белый волк (обычный) | `build_wolf.py` | `assets/enemies/wolf/Wolf.glb`, `scripts/enemies/wolf.gd` | Idle, Run, Bite, Crouch, Leap, Hurt, Death |
-| Синий оборотень (сильный) | `build_werewolf.py` | `assets/enemies/werewolf/Werewolf.glb`, `scripts/enemies/werewolf.gd` | Idle, Run, Claw1, Claw2, Claw3, Hurt, Death |
-| Тинозуб, владыка глубин (босс) | `build_boss.py` | `assets/enemies/boss/Boss.glb`, `scripts/enemies/boss.gd` | Idle, Walk, Swipe, Dive, Emerge, Prep, Leap, Grab, Slam, Summon, Hurt, Death |
-| Малёк (миньон босса) | `build_fishling.py` | `assets/enemies/fishling/Fishling.glb`, `scripts/enemies/fishling.gd` | Run, Prep, Leap, Death |
+Тело — цельная гладкая «кожа»: формы основных материалов сливаются voxel remesh'ем, сглаживаются и
+упрощаются до заданного числа треугольников, веса костей переносятся с исходных форм и сглаживаются.
+Поверх кожи — отдельные детали: шерсть слоями, пальцы с фалангами и когтями, зубы в два ряда, язык,
+бородавки, обмотки витками, перепонки между пальцами.
+
+| Враг | Скрипт сборки | В игре | Треугольников / костей | Анимации |
+| --- | --- | --- | --- | --- |
+| Белый волк (обычный) | `build_wolf.py` | `assets/enemies/wolf/Wolf.glb`, `scripts/enemies/wolf.gd` | ~20 400 / 22 | Idle, Run, Bite, Crouch, Leap, Hurt, Death |
+| Синий оборотень (сильный) | `build_werewolf.py` | `assets/enemies/werewolf/Werewolf.glb`, `scripts/enemies/werewolf.gd` | ~18 800 / 23 | Idle, Run, Claw1, Claw2, Claw3, Hurt, Death |
+| Тинозуб, владыка глубин (босс) | `build_boss.py` | `assets/enemies/boss/Boss.glb`, `scripts/enemies/boss.gd` | ~32 900 / 24 | Idle, Walk, Swipe, Dive, Emerge, Prep, Leap, Grab, Slam, Summon, Hurt, Death |
+| Малёк (миньон босса) | `build_fishling.py` | `assets/enemies/fishling/Fishling.glb`, `scripts/enemies/fishling.gd` | ~7 600 / 12 | Run, Prep, Leap, Death |
 
 `rigkit.py` — общий набор инструментов: формы, скелет, скиннинг, IK ног (лапы стоят на земле при беге
 и приседании), анимации ключевыми позами, экспорт в .glb и превью-листы (Cycles).
+
+Крупные планы (Cycles):
+
+![Волк](wolf_closeup.png)
+![Оборотень](werewolf_closeup.png)
+![Тинозуб](boss_closeup.png)
+![Малёк](fishling_closeup.png)
+
+Листы поз из анимаций:
 
 ![Волк](wolf_preview.png)
 ![Оборотень](werewolf_preview.png)
@@ -21,8 +35,9 @@
 
 Тинозуб — своё существо «в духе» референса (зелёный рыболюд с оранжевым гребнем, огромной пастью
 и коричневыми обмотками на лапах), а не копия чужого персонажа: два выпученных глаза на макушке,
-нижняя челюсть-ковш с двумя рядами зубов, жаберные плавники на щеках, спинной плавник, хвост с плавником,
-перепончатые лапы, ракушки на плечах.
+нижняя челюсть-ковш с двумя рядами зубов и горловым мешком, жаберные плавники на щеках (хлопают),
+усы-барбусы, спинной плавник с лучами, хвост из двух костей с веером-плавником, перепончатые лапы
+с когтями, обмотки на запястьях и щиколотках, ракушки на плечах, бородавки на спине.
 
 ## Как пересобрать
 
@@ -34,7 +49,8 @@ python3 art_source/enemies/build_boss.py --preview
 python3 art_source/enemies/build_fishling.py --preview
 ```
 
-Скрипт перезапишет `.blend` здесь, `.glb` в `assets/enemies/` и (с `--preview`) картинку-превью.
+Скрипт перезапишет `.blend` здесь, `.glb` в `assets/enemies/` и (с `--preview`) крупный план и лист поз.
+Сборка одного существа занимает 10–40 секунд (voxel remesh + рендер превью на CPU).
 
 ## Механики (цифры в начале скриптов `scripts/enemies/*.gd`)
 

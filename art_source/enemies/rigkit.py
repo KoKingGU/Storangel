@@ -34,11 +34,57 @@ def _look_matrix(direction):
     return d.to_track_quat("Z", "Y").to_matrix().to_4x4()
 
 
+def _smooth_weights(obj, iterations, factor=0.5, limit=4):
+    """Сглаживание весов костей по соседним вершинам, не больше limit костей на вершину, сумма = 1."""
+    me = obj.data
+    n = len(me.vertices)
+    W = [dict((g.group, g.weight) for g in v.groups) for v in me.vertices]
+    nb = [[] for _ in range(n)]
+    for e in me.edges:
+        a, b = e.vertices
+        nb[a].append(b)
+        nb[b].append(a)
+    for _ in range(iterations):
+        new = []
+        for i in range(n):
+            if not nb[i]:
+                new.append(W[i])
+                continue
+            acc = {}
+            for j in nb[i]:
+                for g, w in W[j].items():
+                    acc[g] = acc.get(g, 0.0) + w
+            k = 1.0 / len(nb[i])
+            d = {g: w * (1.0 - factor) for g, w in W[i].items()}
+            for g, w in acc.items():
+                d[g] = d.get(g, 0.0) + w * k * factor
+            new.append(d)
+        W = new
+    for vg in obj.vertex_groups:
+        vg.remove(list(range(n)))
+    for i, d in enumerate(W):
+        top = sorted(d.items(), key=lambda x: -x[1])[:limit]
+        tot = sum(w for _, w in top)
+        if tot <= 1e-6:
+            continue
+        for g, w in top:
+            if w / tot > 0.01:
+                obj.vertex_groups[g].add([i], w / tot, "REPLACE")
+
+
 class Creature:
     def __init__(self, name, palette):
         self.name = name
         self.bm = bmesh.new()
         self.dl = self.bm.verts.layers.deform.verify()
+        self.fl = self.bm.faces.layers.int.new("fuse")
+        # Цельная кожа: гладкие формы этих материалов сливаются в одну поверхность (voxel remesh),
+        # веса костей переносятся с исходных форм и сглаживаются — суставы гнутся без швов.
+        self.fuse_mats = []
+        self.no_fuse_bones = set()
+        self.voxel = 0.012
+        self.skin_tris = {}          # материал -> сколько треугольников оставить после упрощения
+        self.weight_smooth = 6
         self.bones = []          # (name, head, tail, parent)
         self.bone_index = {}
         self.mat_names = list(palette.keys())
@@ -58,15 +104,17 @@ class Creature:
         return self.bones[self.bone_index[name]]
 
     # ------------------------------------------------------------ формы
-    def _finish(self, verts, bone, mat, smooth, soft):
+    def _finish(self, verts, bone, mat, smooth, soft, fuse=False):
         verts = [v for v in verts if v.is_valid]
         faces = set()
         for v in verts:
             faces.update(v.link_faces)
         mi = self.mat_names.index(mat)
+        fuse = bool(fuse) and mat in self.fuse_mats and bone not in self.no_fuse_bones
         for f in faces:
             f.material_index = mi
             f.smooth = smooth
+            f[self.fl] = 1 if fuse else 0
         bi = self.bone_index[bone]
         _, h, t, parent = self.bones[bi]
         pi = self.bone_index.get(parent) if (soft and parent) else None
@@ -83,20 +131,25 @@ class Creature:
                 v[self.dl][pi] = 1.0 - w
         return verts
 
-    def blob(self, bone, mat, center, radii, rot=(0, 0, 0), seg=14, rings=9, smooth=True, soft=0.0):
+    def blob(self, bone, mat, center, radii, rot=(0, 0, 0), seg=14, rings=9, smooth=True, soft=0.0, fuse=True):
         m = (Matrix.Translation(Vector(center)) @ Euler([math.radians(a) for a in rot]).to_matrix().to_4x4()
              @ Matrix.Diagonal((radii[0], radii[1], radii[2], 1.0)))
         r = bmesh.ops.create_uvsphere(self.bm, u_segments=seg, v_segments=rings, radius=1.0, matrix=m)
-        return self._finish(r["verts"], bone, mat, smooth, soft)
+        return self._finish(r["verts"], bone, mat, smooth, soft, fuse)
 
-    def limb(self, bone, mat, p1, p2, r1, r2, seg=10, smooth=True, soft=0.3, flat=1.0):
+    def capsule(self, bone, mat, p1, p2, r1, r2, seg=12, soft=0.3, fuse=True):
+        """Конус с шарами на концах — гладкая «сосиска» для конечностей (сливается в кожу без торцов)."""
+        self.limb(bone, mat, p1, p2, r1, r2, seg=seg, soft=soft, fuse=fuse)
+        self.blob(bone, mat, p2, radii=(r2, r2, r2), seg=seg, rings=8, soft=soft, fuse=fuse)
+
+    def limb(self, bone, mat, p1, p2, r1, r2, seg=10, smooth=True, soft=0.3, flat=1.0, fuse=True):
         p1, p2 = Vector(p1), Vector(p2)
         d = p2 - p1
         m = (Matrix.Translation((p1 + p2) / 2) @ _look_matrix(d)
              @ Matrix.Diagonal((1.0, flat, 1.0, 1.0)))
         r = bmesh.ops.create_cone(self.bm, cap_ends=True, cap_tris=False, segments=seg,
                                   radius1=r1, radius2=r2, depth=d.length, matrix=m)
-        return self._finish(r["verts"], bone, mat, smooth, soft)
+        return self._finish(r["verts"], bone, mat, smooth, soft, fuse)
 
     def spike(self, bone, mat, base, tip, r, seg=6, flat=1.0, smooth=False, twist=0.0, normal=None):
         base, tip = Vector(base), Vector(tip)
@@ -116,13 +169,43 @@ class Creature:
                                     radius1=r, radius2=0.0, depth=d.length, matrix=m)
         return self._finish(res["verts"], bone, mat, smooth, 0.0)
 
-    def tuft(self, bone, mat, base, direction, length, width, flat=0.3, smooth=True, normal=None):
-        """Пучок шерсти — приплюснутый остроконечный «лист» (normal — куда смотрит его плоская сторона)."""
+    def tuft(self, bone, mat, base, direction, length, width, flat=0.32, smooth=True, normal=None, curl=-0.22,
+             seg=6, rings=4):
+        """Пучок шерсти — изогнутый «лист»: толще у основания, заострён к концу, кончик прижат к телу
+        (curl < 0) или отогнут наружу (curl > 0). normal — от тела наружу (плоская сторона пучка)."""
         d = Vector(direction).normalized()
         if normal is None:
             normal = Vector((0, 0, 1)) if abs(d.z) < 0.8 else Vector((0, 1, 0))
-        return self.spike(bone, mat, base, Vector(base) + d * length, width, seg=6, flat=flat, smooth=smooth,
-                          normal=normal)
+        n = Vector(normal) - d * Vector(normal).dot(d)
+        if n.length < 1e-4:
+            n = d.orthogonal()
+        n.normalize()
+        x = n.cross(d)
+        base = Vector(base)
+        bm = self.bm
+        ring_verts = []
+        for i in range(rings):
+            t = i / rings
+            r = width * (1.0 - t) ** 1.15 * (0.55 + 0.45 * min(1.0, t * 2.5))
+            ctr = base + d * (length * t) + n * (curl * length * t * t)
+            ring = []
+            for k in range(seg):
+                a = 2 * math.pi * k / seg
+                ring.append(bm.verts.new(ctr + x * (math.cos(a) * r) + n * (math.sin(a) * r * flat)))
+            ring_verts.append(ring)
+        tip = bm.verts.new(base + d * length + n * (curl * length))
+        faces = []
+        for i in range(rings - 1):
+            r0, r1 = ring_verts[i], ring_verts[i + 1]
+            for k in range(seg):
+                faces.append(bm.faces.new((r0[k], r0[(k + 1) % seg], r1[(k + 1) % seg], r1[k])))
+        last = ring_verts[-1]
+        for k in range(seg):
+            faces.append(bm.faces.new((last[k], last[(k + 1) % seg], tip)))
+        faces.append(bm.faces.new(list(reversed(ring_verts[0]))))
+        bmesh.ops.recalc_face_normals(bm, faces=faces)
+        verts = [v for ring in ring_verts for v in ring] + [tip]
+        return self._finish(verts, bone, mat, smooth, 0.0, False)
 
     def box(self, bone, mat, center, size, rot=(0, 0, 0), smooth=False):
         m = (Matrix.Translation(Vector(center)) @ Euler([math.radians(a) for a in rot]).to_matrix().to_4x4()
@@ -188,6 +271,8 @@ class Creature:
             bsdf.inputs["Base Color"].default_value = (*rgb, 1.0)
             bsdf.inputs["Roughness"].default_value = 0.8
             me.materials.append(m)
+        if self.fuse_mats:
+            self._fuse_skin(obj)
         obj.parent = rig
         mod = obj.modifiers.new("Armature", "ARMATURE")
         mod.object = rig
@@ -195,6 +280,86 @@ class Creature:
         self.mesh_obj = obj
         rig.animation_data_create()
         return rig, obj
+
+    def _fuse_skin(self, obj):
+        """Гладкие формы материалов fuse_mats -> одна цельная поверхность на материал."""
+        coll = bpy.context.scene.collection
+        me = obj.data
+        attr = me.attributes["fuse"]
+        flags = [attr.data[i].value for i in range(len(me.polygons))]
+        skins = []
+        for mat in self.fuse_mats:
+            mi = self.mat_names.index(mat)
+            bm = bmesh.new()
+            bm.from_mesh(me)
+            bm.faces.ensure_lookup_table()
+            kill = [f for f in bm.faces if not (flags[f.index] and f.material_index == mi)]
+            bmesh.ops.delete(bm, geom=kill, context="FACES")
+            if not bm.faces:
+                bm.free()
+                continue
+            src_me = bpy.data.meshes.new(self.name + "_src_" + mat)
+            bm.to_mesh(src_me)
+            bm.free()
+            src = bpy.data.objects.new(src_me.name, src_me)
+            coll.objects.link(src)
+            for vg in obj.vertex_groups:
+                src.vertex_groups.new(name=vg.name)
+            skin = bpy.data.objects.new(self.name + "_skin_" + mat, src_me.copy())
+            coll.objects.link(skin)
+            for vg in obj.vertex_groups:
+                skin.vertex_groups.new(name=vg.name)
+            for o in bpy.context.scene.objects:
+                o.select_set(False)
+            bpy.context.view_layer.objects.active = skin
+            skin.select_set(True)
+            rm = skin.modifiers.new("Remesh", "REMESH")
+            rm.mode = "VOXEL"
+            rm.voxel_size = self.voxel
+            bpy.ops.object.modifier_apply(modifier=rm.name)
+            sm = skin.modifiers.new("Smooth", "SMOOTH")
+            sm.factor = 0.6
+            sm.iterations = 4
+            bpy.ops.object.modifier_apply(modifier=sm.name)
+            target = self.skin_tris.get(mat, 4000)
+            cur = len(skin.data.polygons) * 2
+            if cur > target:
+                dc = skin.modifiers.new("Decimate", "DECIMATE")
+                dc.ratio = target / cur
+                dc.use_symmetry = True
+                dc.symmetry_axis = "X"
+                bpy.ops.object.modifier_apply(modifier=dc.name)
+            dt = skin.modifiers.new("Weights", "DATA_TRANSFER")
+            dt.object = src
+            dt.use_vert_data = True
+            dt.data_types_verts = {"VGROUP_WEIGHTS"}
+            dt.vert_mapping = "POLYINTERP_NEAREST"
+            dt.layers_vgroup_select_src = "ALL"
+            dt.layers_vgroup_select_dst = "NAME"
+            bpy.ops.object.modifier_apply(modifier=dt.name)
+            _smooth_weights(skin, self.weight_smooth)
+            skin.data.materials.clear()
+            for m in me.materials:
+                skin.data.materials.append(m)
+            for p in skin.data.polygons:
+                p.material_index = mi
+                p.use_smooth = True
+            bpy.data.objects.remove(src)
+            skins.append(skin)
+        # убираем исходные формы, которые стали кожей, и присоединяем кожу
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        fl = bm.faces.layers.int.get("fuse")
+        kill = [f for f in bm.faces if f[fl] and self.mat_names[f.material_index] in self.fuse_mats]
+        bmesh.ops.delete(bm, geom=kill, context="FACES")
+        bm.to_mesh(me)
+        bm.free()
+        for o in bpy.context.scene.objects:
+            o.select_set(o in skins or o == obj)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.join()
+        if "fuse" in obj.data.attributes:
+            obj.data.attributes.remove(obj.data.attributes["fuse"])
 
     # ------------------------------------------------------------ анимации
     def _rest_q(self, bname):
@@ -382,4 +547,40 @@ def render_sheet(creature, shots, out_png, size=320, cam_dist=4.0, cam_h=1.0, lo
         sheet.paste(im, ((i % cols) * size, (i // cols) * size))
     sheet.save(out_png)
     for o in (cam, sun, ground):
+        bpy.data.objects.remove(o)
+
+
+def render_beauty(creature, action, frame, out_png, size=900, cam_dist=3.0, cam_h=1.0, look_h=0.7, yaw=-35.0,
+                  lens=60):
+    """Крупный кадр одной позы — для проверки детализации."""
+    rig = creature.rig
+    rig.animation_data.action = bpy.data.actions[action]
+    sc = bpy.context.scene
+    sc.frame_set(frame)
+    cam_data = bpy.data.cameras.new("BeautyCam")
+    cam_data.lens = lens
+    cam = bpy.data.objects.new("BeautyCam", cam_data)
+    sc.collection.objects.link(cam)
+    target = Vector((0, 0, look_h))
+    a = math.radians(yaw)
+    cam.location = Vector((math.sin(a) * cam_dist, -math.cos(a) * cam_dist, cam_h))
+    cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+    sc.camera = cam
+    sun = bpy.data.objects.new("BeautySun", bpy.data.lights.new("BeautySun", "SUN"))
+    sun.data.energy = 3.5
+    sun.rotation_euler = (math.radians(45), 0, math.radians(-40))
+    sc.collection.objects.link(sun)
+    world = bpy.data.worlds.new("BeautyWorld")
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs[0].default_value = (0.22, 0.24, 0.3, 1)
+    world.node_tree.nodes["Background"].inputs[1].default_value = 0.9
+    sc.world = world
+    sc.render.engine = "CYCLES"
+    sc.cycles.samples = 24
+    sc.cycles.device = "CPU"
+    sc.render.resolution_x = size
+    sc.render.resolution_y = size
+    sc.render.filepath = out_png
+    bpy.ops.render.render(write_still=True)
+    for o in (cam, sun):
         bpy.data.objects.remove(o)
