@@ -42,6 +42,10 @@ const SAFE_INTERVAL := 0.25
 const SAFE_HISTORY := 4
 
 signal fell_off_map
+## Здоровье героини (враги подземелья бьют через take_damage).
+signal health_changed(hp: float, max_hp: float)
+signal hurt(amount: float)
+signal died
 
 @export var move_speed := 6.0
 @export var acceleration := 40.0
@@ -50,6 +54,17 @@ signal fell_off_map
 @export var camera_rig: Node3D
 ## Выключатель страховки (нужен только проверкам, чтобы видеть падение «как есть»).
 @export var respawn_enabled := true
+@export var max_hp := 100.0
+## Неуязвимость после удара (с), героиня мигает.
+const HURT_IFRAMES := 0.9
+
+var hp := 100.0
+var dead := false
+## Выключается на время переходов (портал, гибель): героиня стоит и не атакует.
+var controls_enabled := true
+var _iframes := 0.0
+var _hurt_flash := 0.0
+var _toon_mats: Array[ShaderMaterial] = []
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _anim: AnimationPlayer
@@ -81,11 +96,15 @@ func _ready() -> void:
 	_attach_grimoire()
 	_setup_gesture()
 	_make_marker()
+	hp = max_hp
+	# слои: 1 — мир, 2 — невидимые стены подземелья, 3 — враги (не проходим сквозь них)
+	collision_mask = 1 | 2 | 4
 	_play("Idle", 1.0)
 
 
 func _physics_process(delta: float) -> void:
-	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var can_act := controls_enabled and not dead
+	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back") if can_act else Vector2.ZERO
 	var dir := Vector3(input.x, 0.0, input.y)
 	if camera_rig:
 		dir = dir.rotated(Vector3.UP, camera_rig.global_rotation.y)
@@ -103,11 +122,13 @@ func _physics_process(delta: float) -> void:
 	if respawn_enabled:
 		_track_safe_position(delta)
 
-	if Input.is_action_just_pressed("lock_target"):
+	if can_act and Input.is_action_just_pressed("lock_target"):
 		_toggle_lock()
 	_update_lock()
 
-	_update_combo(delta)
+	if can_act:
+		_update_combo(delta)
+	_iframes = maxf(0.0, _iframes - delta)
 
 	if locked_target:
 		# С захватом всегда смотрим на цель (идём боком / спиной вперёд)
@@ -173,6 +194,7 @@ func _apply_toon(root: Node) -> void:
 			var src := mi.get_active_material(i)
 			var mat := ShaderMaterial.new()
 			mat.shader = TOON_CHARACTER
+			_toon_mats.append(mat)
 			if src is BaseMaterial3D:
 				mat.set_shader_parameter("albedo", (src as BaseMaterial3D).albedo_color)
 			mi.set_surface_override_material(i, mat)
@@ -283,7 +305,11 @@ func _toggle_lock() -> void:
 
 func _update_lock() -> void:
 	if locked_target and (not is_instance_valid(locked_target) or not locked_target.is_inside_tree() \
-			or locked_target.global_position.distance_to(global_position) > LOCK_BREAK):
+			or not locked_target.is_in_group("targetable")):
+		# цель погибла — сразу берём следующую ближайшую (если есть)
+		locked_target = null
+		_toggle_lock()
+	if locked_target and locked_target.global_position.distance_to(global_position) > LOCK_BREAK:
 		locked_target = null
 	_marker.visible = locked_target != null
 	if locked_target:
@@ -305,3 +331,58 @@ func _make_marker() -> void:
 	_marker.top_level = true
 	_marker.visible = false
 	add_child(_marker)
+
+
+func _process(delta: float) -> void:
+	# мигание после удара и красная вспышка
+	if _iframes > 0.0 and not dead:
+		_body.visible = fmod(_iframes, 0.14) > 0.05
+	elif not _body.visible:
+		_body.visible = true
+	if _hurt_flash > 0.0:
+		_hurt_flash = maxf(0.0, _hurt_flash - delta * 4.0)
+		for m in _toon_mats:
+			m.set_shader_parameter("tint", Color(1.0, 1.0 - _hurt_flash * 0.65, 1.0 - _hurt_flash * 0.6))
+
+
+## Удар врага: урон, отбрасывание от from_pos, короткая неуязвимость.
+func take_damage(amount: float, from_pos: Vector3) -> void:
+	if dead or _iframes > 0.0 or not controls_enabled:
+		return
+	hp = maxf(0.0, hp - amount)
+	_iframes = HURT_IFRAMES
+	_hurt_flash = 1.0
+	var away := global_position - from_pos
+	away.y = 0.0
+	if away.length() > 0.01:
+		velocity += away.normalized() * 7.0
+	if camera_rig and camera_rig.has_method("shake"):
+		camera_rig.shake(0.15)
+	hurt.emit(amount)
+	health_changed.emit(hp, max_hp)
+	if hp <= 0.0:
+		dead = true
+		locked_target = null
+		died.emit()
+
+
+func heal_full() -> void:
+	hp = max_hp
+	dead = false
+	_iframes = 0.0
+	health_changed.emit(hp, max_hp)
+
+
+## Мгновенно переставить героиню (портал, возвращение домой).
+func teleport(xform: Transform3D) -> void:
+	global_position = xform.origin
+	velocity = Vector3.ZERO
+	_body.rotation.y = xform.basis.get_euler().y
+	_safe_points.clear()
+	_safe_timer = 0.0
+	locked_target = null
+	_queued = false
+	_busy = 0.0
+	_combo_left = 0.0
+	if camera_rig:
+		camera_rig.global_position = global_position

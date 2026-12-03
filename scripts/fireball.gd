@@ -100,6 +100,7 @@ func _physics_process(delta: float) -> void:
 	var from := global_position
 	var query := PhysicsRayQueryParameters3D.create(from, from + step + direction * radius * 0.6)
 	query.exclude = exclude
+	query.collision_mask = 1 | 4   # мир и враги; невидимые стены подземелья (слой 2) не мешают
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		global_position = hit.position - direction * radius * 0.6
