@@ -7,7 +7,8 @@
 | --- | --- |
 | `build_dungeon_floor.py` | Этаж подземелья (по номеру) + предметы → `assets/dungeon/floor_N.glb`, `assets/dungeon/Props.glb`, `DungeonFloor_N.blend` |
 | `build_enemies.py` | Враги (модель, риг, анимации) → `assets/enemies/Shade.glb`, `Keeper.glb`, `Enemies.blend` |
-| `DungeonFloor_1.blend`, `Enemies.blend` | Результат в Blender (можно править руками) |
+| `build_werewolf.py` | Оборотень (модель, риг, анимации) → `assets/enemies/Werewolf.glb`, `Werewolf.blend` |
+| `DungeonFloor_1.blend`, `Enemies.blend`, `Werewolf.blend` | Результат в Blender (можно править руками) |
 
 Пересобрать (в открытом Blender, в пустой сцене — скрипт удаляет все объекты):
 
@@ -63,3 +64,14 @@ exec(open(r"<папка>/build_enemies.py", encoding="utf-8").read(), {"OUT_DIR"
 
 Кости: Root, Body, Chest, Head, Hem, Arm_L/Fore_L, Arm_R/Fore_R (+ Bowl). Анимации: `Idle-loop`,
 `Move-loop`, `Attack`, `Hit`, `Death` — каждая своя NLA-дорожка, экспорт в режиме NLA_TRACKS.
+
+### Оборотень (`Werewolf.glb`, ~3200 треугольников)
+
+По референсу: сине-серый волк на задних лапах ростом ~2,5 м, сгорбленный, с кремовой грудью, «бородой» и мордой,
+игольчатой гривой, мохнатыми предплечьями, большими когтистыми лапами, пышным тёмно-синим хвостом
+и светящимися бирюзовыми глазами; пасть оскалена (клыки, язык). Ноги волчьи: бедро вперёд, голень назад,
+длинная плюсна, кремовые лапы с когтями.
+
+Кости: Root, Hips, Spine, Chest, Neck, Head, Jaw, Tail1–3, Shoulder/UpperArm/LowerArm/Hand _L/_R,
+Thigh/Shin/Foot/Toe _L/_R. Анимации: `Idle-loop` (дыхание, хвост, пасть), `Move-loop` (бег),
+`Attack` (удар когтями правой лапой с рывком, попадание на кадре 12 ≈ 0,37 с), `Hit`, `Death` (падает на спину).
