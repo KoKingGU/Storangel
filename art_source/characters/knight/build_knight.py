@@ -108,7 +108,7 @@ add_bone("Cape2", (0, 0.13, 0.98), (0, 0.20, 0.58), "Cape1", True)
 add_bone("Cape3", (0, 0.20, 0.58), (0, 0.27, 0.16), "Cape2", True)
 add_bone("TabardF", (0, -0.115, 0.93), (0, -0.125, 0.42), "Hips")
 # Меч в руке и меч в ножнах — на своих костях; ненужный в анимации сжат в точку (масштаб 0):
-# на бегу меч в ножнах, в стойке, при ходьбе и ударах — в руке.
+# в стойке, при ходьбе и беге меч в ножнах, в руке — только при ударах.
 add_bone("SwordHand", (-0.715, 0.0, 1.375), (-0.79, 0.0, 1.375), "RightHand")
 add_bone("SwordSheath", (0.21, -0.03, 0.96), (0.217, 0.02, 0.874), "Hips")
 bpy.ops.object.mode_set(mode="OBJECT")
@@ -974,8 +974,8 @@ def lerp(a, b, t):
 
 
 def locomotion_arms(an):
-    """Руки при ходьбе/беге/в стойке: левая работает в такт шагам (локоть согнут), правая держит меч
-    клинком назад-вниз (на бегу) или вперёд-вниз (в стойке)."""
+    """Руки в стойке и при ходьбе (меч в ножнах, руки свободны): при ходьбе руки работают в такт шагам
+    в противофазе ногам (локти согнуты), в стойке спокойно опущены."""
     act = bpy.data.actions[an]
     slot = act.slots[0]
     cb = anim_utils.action_get_channelbag_for_slot(act, slot)
@@ -1003,17 +1003,14 @@ def locomotion_arms(an):
             set_rot(side + "Shoulder", child_base("Chest", side + "Shoulder"))
         if an == "Idle-loop":
             pose_arm("Left", chest_point("Left", (0.07, -0.03, -0.43)), chest_dir((0.4, 0.6, 0.0)))
-            pose_arm("Right", chest_point("Right", (-0.05, -0.17, -0.37)), chest_dir((-0.5, 0.6, -0.2)),
-                     chest_dir((-0.06, -0.72, -0.69)))
+            pose_arm("Right", chest_point("Right", (-0.07, -0.03, -0.43)), chest_dir((-0.4, 0.6, 0.0)))
         else:
             lift = math.sin(math.pi * t) * 0.03
             lw = lerp((0.06, 0.17, -0.37), (0.0, -0.21, -0.24), t) + Vector((0, 0, lift))
             pose_arm("Left", chest_point("Left", lw), chest_dir((0.3, 0.7, -0.3)))
-            rw = lerp((-0.04, -0.13, -0.34), (-0.07, 0.07, -0.39), t)
-            blade = lerp((-0.22, 0.62, -0.75), (-0.25, 0.78, -0.57), t).normalized()
-            if an == "Walk-loop":
-                blade = lerp((-0.1, -0.55, -0.83), (-0.12, -0.35, -0.93), t).normalized()
-            pose_arm("Right", chest_point("Right", rw), chest_dir((-0.4, 0.6, -0.3)), chest_dir(blade))
+            tr = 1.0 - t  # правая рука — в противофазе левой
+            rw = lerp((-0.06, 0.17, -0.37), (0.0, -0.21, -0.24), tr) + Vector((0, 0, math.sin(math.pi * tr) * 0.03))
+            pose_arm("Right", chest_point("Right", rw), chest_dir((-0.3, 0.7, -0.3)))
         for b in ARM_BONES:
             fix_quat(b, prev)
             PB[b].keyframe_insert("rotation_quaternion", frame=f, group=b)
@@ -1174,7 +1171,7 @@ for an in ACTIONS:
     base, amp = WIND[an]
     for b in ("Cape1", "Cape2", "Cape3", "TabardF"):
         PB[b].rotation_quaternion = (1, 0, 0, 0)
-    sheathed = an == "Run-loop"
+    sheathed = an in LOOPS  # меч в руке только во время ударов
     for b, on in (("SwordHand", not sheathed), ("SwordSheath", sheathed)):
         PB[b].scale = (1, 1, 1) if on else (0, 0, 0)
         for f in (f0, f1):
