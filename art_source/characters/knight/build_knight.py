@@ -8,7 +8,8 @@
     python3 art_source/characters/knight/build_knight.py      # если установлен pip-пакет bpy
 
 Что берётся у демоницы (art_source/characters/demon/DemonCharacter.blend):
-- скелет CharacterRig (кости крыльев и хвоста убраны, добавлены плащ Cape1-3 и табард TabardF);
+- скелет CharacterRig (кости крыльев и хвоста убраны, добавлены плащ Cape1-3, табард TabardF,
+  меч в руке SwordHand и меч в ножнах SwordSheath);
 - анимации Idle-loop / Walk-loop / Run-loop (бег — та же Mixamo Running);
 - голова и глаза из тела Body (всё остальное тело закрыто доспехом);
 - веса костей: каждый кусок доспеха получает веса от ближайшей точки тела демоницы.
@@ -106,6 +107,10 @@ add_bone("Cape1", (0, 0.07, 1.39), (0, 0.13, 0.98), "Chest")
 add_bone("Cape2", (0, 0.13, 0.98), (0, 0.20, 0.58), "Cape1", True)
 add_bone("Cape3", (0, 0.20, 0.58), (0, 0.27, 0.16), "Cape2", True)
 add_bone("TabardF", (0, -0.115, 0.93), (0, -0.125, 0.42), "Hips")
+# Меч в руке и меч в ножнах — на своих костях; ненужный в анимации сжат в точку (масштаб 0):
+# на бегу меч в ножнах, в стойке, при ходьбе и ударах — в руке.
+add_bone("SwordHand", (-0.715, 0.0, 1.375), (-0.79, 0.0, 1.375), "RightHand")
+add_bone("SwordSheath", (0.21, -0.03, 0.96), (0.217, 0.02, 0.874), "Hips")
 bpy.ops.object.mode_set(mode="OBJECT")
 
 # ---------------------------------------------------------------- веса от тела демоницы
@@ -620,12 +625,16 @@ def interp_row(z):
     return rows[-1][1:]
 
 
+SHEATH_TOP = Vector((0.21, -0.03, 0.96))
+SHEATH_DIR = Vector((0.07, 0.5, -0.86)).normalized()
+SHEATH_LEN = 0.9
+
+
 @piece("Scabbard", W_rigid({"Hips": 1.0}))
 def build_scabbard(bm):
-    # Пустые ножны на левом бедре (меч у рыцаря в правой руке).
-    top = Vector((0.2, -0.04, 0.95))
-    bot = Vector((0.24, 0.16, 0.5))
-    d = (bot - top).normalized()
+    # Ножны на левом бедре, наклонены назад. Меч в них — на бегу (SheathedSword), в остальное время пустые.
+    top, d = SHEATH_TOP, SHEATH_DIR
+    bot = top + d * SHEATH_LEN
     pts = [top + d * t for t in (0.0, 0.35, 0.7)] + [bot]
     tube_path(bm, pts, [0.028, 0.027, 0.025, 0.02], M("LeatherDark"), n=6, flat=0.45)
     tube_path(bm, [bot - d * 0.06, bot + d * 0.02], [0.026, 0.012], M("Steel"), n=6, flat=0.5)
@@ -643,13 +652,38 @@ BLADE_REST_DIR = GRIP_ROT @ Vector((0, -1, 0))
 
 class _GripFrame:
     """Точка в системе рукояти: (x — толщина клинка, y — вдоль клинка (минус — к острию), z — ширина)."""
+    def __init__(self, origin, rot):
+        self.origin, self.rot = origin, rot
+
     def __add__(self, v):
-        return GRIP + GRIP_ROT @ Vector(v)
+        return self.origin + self.rot @ Vector(v)
 
 
-@piece("Sword", W_rigid({"RightHand": 1.0}))
+def _sheath_rot():
+    y = -SHEATH_DIR                      # минус локального Y — к острию, т.е. вниз по ножнам
+    x = Vector((1, 0, 0))
+    x = (x - y * x.dot(y)).normalized()  # толщина клинка — поперёк бедра
+    z = x.cross(y)
+    return Matrix((x, y, z)).transposed()
+
+
+# Ножны: гарда лежит на устье ножен, клинок (начинается в 0.075 от рукояти) уходит внутрь.
+SHEATH_ROT = _sheath_rot()
+SHEATH_GRIP = SHEATH_TOP - SHEATH_DIR * 0.075
+
+
+@piece("Sword", W_rigid({"SwordHand": 1.0}))
 def build_sword(bm):
-    g = _GripFrame()
+    build_sword_geo(bm, GRIP, GRIP_ROT)
+
+
+@piece("SheathedSword", W_rigid({"SwordSheath": 1.0}))
+def build_sheathed_sword(bm):
+    build_sword_geo(bm, SHEATH_GRIP, SHEATH_ROT)
+
+
+def build_sword_geo(bm, origin, R):
+    g = _GripFrame(origin, R)
     # Клинок: ромб в сечении (рёбра по ±Z — лезвия, по ±X — долы), сужается к острию.
     st = M("Steel")
     rows = [(-0.075, 0.044, 0.010), (-0.2, 0.042, 0.010), (-0.55, 0.038, 0.009), (-0.78, 0.034, 0.008),
@@ -660,18 +694,18 @@ def build_sword(bm):
     loft(bm, rings, st)
     # Дол (тёмная полоса) с обеих сторон клинка
     for sx in (1, -1):
-        box(bm, g + (sx * 0.0085, -0.4, 0), (0.003, 0.56, 0.014), M("SteelDark"), GRIP_ROT)
+        box(bm, g + (sx * 0.0085, -0.4, 0), (0.003, 0.56, 0.014), M("SteelDark"), R)
     # Гарда: золотые дужки, загнутые к клинку, синий камень в центре
     gd = M("Gold")
     tube_path(bm, [g + (0, -0.045, 0.11), g + (0, -0.07, 0.07), g + (0, -0.075, 0.0),
                    g + (0, -0.07, -0.07), g + (0, -0.045, -0.11)],
               [0.012, 0.016, 0.02, 0.016, 0.012], gd, n=6)
-    box(bm, g + (0, -0.09, 0), (0.03, 0.04, 0.06), gd, GRIP_ROT)
+    box(bm, g + (0, -0.09, 0), (0.03, 0.04, 0.06), gd, R)
     for sx in (1, -1):
-        ellipsoid(bm, g + (sx * 0.017, -0.08, 0), (0.008, 0.013, 0.013), M("Navy"), seg=6, rings_n=3, rot=GRIP_ROT)
+        ellipsoid(bm, g + (sx * 0.017, -0.08, 0), (0.008, 0.013, 0.013), M("Navy"), seg=6, rings_n=3, rot=R)
     # Рукоять (кожа) и навершие
     tube_path(bm, [g + (0, -0.055, 0), g + (0, 0.075, 0)], [0.017, 0.016], M("Leather"), n=6)
-    ellipsoid(bm, g + (0, 0.1, 0), (0.024, 0.026, 0.03), gd, seg=8, rings_n=4, rot=GRIP_ROT)
+    ellipsoid(bm, g + (0, 0.1, 0), (0.024, 0.026, 0.03), gd, seg=8, rings_n=4, rot=R)
     ellipsoid(bm, g + (0, 0.124, 0), (0.01, 0.01, 0.01), M("Navy"), seg=6, rings_n=3)
 
 
@@ -985,35 +1019,6 @@ def locomotion_arms(an):
             PB[b].keyframe_insert("rotation_quaternion", frame=f, group=b)
 
 
-def run_sword_hand(an):
-    """Бег — Mixamo Running без изменений (Running 1.fbx от Art = Mixamo_Running.fbx демоницы),
-    меняется только поворот правой кисти: меч держится клинком назад-вниз и не мотается.
-    Кисть не гнётся (клинок всегда под углом хвата 45° к предплечью), из этого конуса берём
-    направление, ближайшее к «назад-вниз»."""
-    act = bpy.data.actions[an]
-    slot = act.slots[0]
-    cb = anim_utils.action_get_channelbag_for_slot(act, slot)
-    for fc in list(cb.fcurves):
-        if '"RightHand"' in fc.data_path:
-            cb.fcurves.remove(fc)
-    rig.animation_data.action = act
-    rig.animation_data.action_slot = slot
-    f0, f1 = int(act.frame_range[0]), int(act.frame_range[1])
-    prev = {}
-    for f in range(f0, f1 + 1):
-        bpy.context.scene.frame_set(f)
-        upd()
-        lo = PB["RightLowerArm"]
-        F = (lo.tail - lo.head).normalized()
-        D = chest_dir((-0.25, 0.75, -0.6)).normalized()
-        u = D - F * F.dot(D)
-        u = u.normalized() if u.length > 1e-4 else chest_dir((0, 1, 0)).normalized()
-        B = (F * math.cos(GRIP_ANGLE) + u * math.sin(GRIP_ANGLE)).normalized()
-        set_rot("RightHand", hand_with_blade(F, B))
-        fix_quat("RightHand", prev)
-        PB["RightHand"].keyframe_insert("rotation_quaternion", frame=f, group="RightHand")
-
-
 GUARD = {
     "hips": (0, 0, -0.03), "hips_rot": (0, 0, 0), "spine": (3, 0, 0), "chest": (0, 0, 0),
     "feet": {"Left": ((0.13, 0.03, 0.08), 12), "Right": ((-0.13, -0.05, 0.08), -12)},
@@ -1153,9 +1158,7 @@ for an in LOOPS:
     for fc in list(cb.fcurves):
         if any(k in fc.data_path for k in ('"LeftWing', '"RightWing', '"Tail')):
             cb.fcurves.remove(fc)
-    if an == "Run-loop":
-        run_sword_hand(an)
-    else:
+    if an != "Run-loop":  # бег — Mixamo Running без изменений (меч в ножнах)
         locomotion_arms(an)
 make_attack("Attack1", A1_KEYS)
 make_attack("Attack2", A2_KEYS)
@@ -1171,6 +1174,11 @@ for an in ACTIONS:
     base, amp = WIND[an]
     for b in ("Cape1", "Cape2", "Cape3", "TabardF"):
         PB[b].rotation_quaternion = (1, 0, 0, 0)
+    sheathed = an == "Run-loop"
+    for b, on in (("SwordHand", not sheathed), ("SwordSheath", sheathed)):
+        PB[b].scale = (1, 1, 1) if on else (0, 0, 0)
+        for f in (f0, f1):
+            PB[b].keyframe_insert("scale", frame=f, group=b)
     tab_keys = []
     for f in range(f0, f1 + 1):
         bpy.context.scene.frame_set(f)
