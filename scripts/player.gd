@@ -61,6 +61,10 @@ const SAFE_INTERVAL := 0.25
 const SAFE_HISTORY := 4
 
 signal fell_off_map
+## Здоровье героя (враги бьют через take_damage).
+signal damaged(amount: float)
+signal died
+signal revived
 
 @export var move_speed := 6.0
 @export var acceleration := 40.0
@@ -72,6 +76,12 @@ signal fell_off_map
 
 ## Пока открыто меню выбора персонажа, игрок стоит на месте и не бьёт.
 var controls_enabled := true
+## Здоровье. После смерти герой встаёт через REVIVE_DELAY с в respawn_point.
+@export var max_hp := 100.0
+var hp := 100.0
+var is_dead := false
+## Куда вернуться после смерти (main.gd ставит точку старта, арена — свою).
+var respawn_point := Vector3.ZERO
 ## Индекс текущего персонажа в Characters.LIST (-1 — модель из сцены, ещё не заменялась).
 var character_index := -1
 
@@ -100,6 +110,14 @@ var _since_swing := 99.0
 var _last_swing := -1
 var _safe_points: Array[Vector3] = []
 var _safe_timer := 0.0
+## Бой: неуязвимость после удара, оглушение, толчок, вспышка, захват боссом.
+const HURT_IFRAMES := 0.45
+const REVIVE_DELAY := 3.0
+var _invuln := 0.0
+var _stun := 0.0
+var _push := Vector3.ZERO
+var _hurt_flash := 0.0
+var _grabbed_by: Node3D
 
 @onready var _body: Node3D = $Body
 
@@ -118,6 +136,10 @@ func _ready() -> void:
 	_make_marker()
 	add_child(SwordSlash.make_prewarm_holder())
 	_play("Idle", 1.0)
+	add_to_group("player")
+	hp = max_hp
+	if respawn_point == Vector3.ZERO:
+		respawn_point = global_position
 
 
 ## Меняет модель игрока на персонажа из Characters.LIST (поворот сохраняется).
@@ -148,8 +170,14 @@ func set_character(index: int) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_invuln = maxf(0.0, _invuln - delta)
+	_stun = maxf(0.0, _stun - delta)
+	_update_hurt_flash(delta)
+	if is_dead or _grabbed_by:
+		_physics_disabled(delta)
+		return
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	if not controls_enabled:
+	if not _can_act():
 		input = Vector2.ZERO
 	var dir := Vector3(input.x, 0.0, input.y)
 	if camera_rig:
@@ -161,6 +189,8 @@ func _physics_process(delta: float) -> void:
 		target = _swing_velocity()
 	velocity.x = move_toward(velocity.x, target.x, acceleration * delta)
 	velocity.z = move_toward(velocity.z, target.z, acceleration * delta)
+	velocity += _push   # толчок от удара врага — один раз, дальше гасится ускорением
+	_push = Vector3.ZERO
 	if is_on_floor():
 		velocity.y = -0.1
 	else:
@@ -175,7 +205,7 @@ func _physics_process(delta: float) -> void:
 	_update_lock()
 
 	if _weapon == "sword":
-		_update_sword(delta, controls_enabled and Input.is_action_just_pressed("attack"), dir)
+		_update_sword(delta, _can_act() and Input.is_action_just_pressed("attack"), dir)
 		if _swing >= 0:
 			return
 	else:
@@ -334,7 +364,9 @@ func _sword_hit(i: int) -> void:
 		var to := c.global_position - center
 		to.y = 0.0
 		var d := to.length()
-		if d > reach:
+		# у крупных врагов (босс) меч достаёт до края тела, а не до центра
+		var body_r = c.get("body_radius")
+		if d > reach + (float(body_r) if body_r != null else 0.0):
 			continue
 		if not heavy and d > 0.3 and facing.dot(to / d) < (-0.2 if not s.vertical else 0.5):
 			continue
@@ -359,12 +391,12 @@ func _update_combo(delta: float) -> void:
 	_combo_left = maxf(0.0, _combo_left - delta)
 	if _grimoire == null:
 		return
-	if controls_enabled and Input.is_action_just_pressed("attack"):
+	if _can_act() and Input.is_action_just_pressed("attack"):
 		if _busy > 0.0:
 			_queued = true
 		else:
 			_attack()
-	elif _queued and _busy <= 0.0:
+	elif _queued and _busy <= 0.0 and _can_act():
 		_queued = false
 		_attack()
 
@@ -444,6 +476,7 @@ func _toggle_lock() -> void:
 
 func _update_lock() -> void:
 	if locked_target and (not is_instance_valid(locked_target) or not locked_target.is_inside_tree() \
+			or not locked_target.is_in_group("targetable") \
 			or locked_target.global_position.distance_to(global_position) > LOCK_BREAK):
 		locked_target = null
 	_marker.visible = locked_target != null
@@ -466,3 +499,131 @@ func _make_marker() -> void:
 	_marker.top_level = true
 	_marker.visible = false
 	add_child(_marker)
+
+
+# ------------------------------------------------------------------ здоровье и урон от врагов
+func _can_act() -> bool:
+	return controls_enabled and _stun <= 0.0 and not is_dead and _grabbed_by == null
+
+
+## Удар врага по герою. dir — куда отбрасывает, stun — оглушение (с), knock — сила толчка (м/с).
+## Возвращает true, если удар прошёл (не во время неуязвимости после прошлого удара).
+func take_damage(amount: float, dir: Vector3 = Vector3.ZERO, stun := 0.0, knock := 0.0,
+		ignore_iframes := false) -> bool:
+	if is_dead or (not ignore_iframes and (_invuln > 0.0 or _grabbed_by)):
+		return false
+	hp = maxf(0.0, hp - amount)
+	_invuln = HURT_IFRAMES
+	_hurt_flash = 1.0
+	var d := Vector3(dir.x, 0.0, dir.z)
+	if d.length() > 0.01:
+		_push = d.normalized() * knock
+	if stun > 0.0:
+		_stun = maxf(_stun, stun)
+		_swing = -1          # оглушение прерывает удар мечом
+		_queued = false
+		EnemyFx.popup(get_parent(), global_position + Vector3.UP * 2.3, "оглушён", Color(1.0, 0.85, 0.4), 44)
+	EnemyFx.number(get_parent(), global_position + Vector3.UP * 2.0, amount, false, Color(1.0, 0.3, 0.3))
+	EnemyFx.shake(self, 0.12 + minf(amount, 40.0) * 0.006)
+	damaged.emit(amount)
+	if hp <= 0.0:
+		_die()
+	return true
+
+
+func _die() -> void:
+	is_dead = true
+	_swing = -1
+	locked_target = null
+	_grabbed_by = null
+	_play("Idle", 0.5)
+	var tw := create_tween()
+	tw.tween_property(_body, "rotation:x", deg_to_rad(80.0), 0.45).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_body, "position:y", 0.25, 0.45)
+	died.emit()
+	get_tree().create_timer(REVIVE_DELAY).timeout.connect(revive)
+
+
+## Герой встаёт с полным здоровьем в respawn_point.
+func revive() -> void:
+	if not is_dead:
+		return
+	is_dead = false
+	hp = max_hp
+	_stun = 0.0
+	_invuln = 1.0
+	_body.rotation.x = 0.0
+	_body.position.y = 0.0
+	global_position = respawn_point + Vector3.UP * 0.3
+	velocity = Vector3.ZERO
+	_safe_points.clear()
+	revived.emit()
+
+
+## Полностью вылечить (например, перед новым боем на арене).
+func heal_full() -> void:
+	if not is_dead:
+		hp = max_hp
+
+
+## Мёртв или в захвате: управления нет, только гравитация.
+func _physics_disabled(delta: float) -> void:
+	_update_lock()
+	if _grabbed_by:
+		if not is_instance_valid(_grabbed_by):
+			_grabbed_by = null
+			return
+		if controls_enabled and Input.is_action_just_pressed("attack") and _grabbed_by.has_method("struggle"):
+			_grabbed_by.struggle()
+		_play("Idle", 1.0)
+		return
+	velocity.x = move_toward(velocity.x, 0.0, acceleration * delta)
+	velocity.z = move_toward(velocity.z, 0.0, acceleration * delta)
+	velocity.y = -0.1 if is_on_floor() else velocity.y - _gravity * delta
+	move_and_slide()
+
+
+## Босс схватил героя. Возвращает false, если схватить нельзя (герой мёртв или уже в захвате).
+func start_grab(by: Node3D) -> bool:
+	if is_dead or _grabbed_by:
+		return false
+	_grabbed_by = by
+	_swing = -1
+	_queued = false
+	velocity = Vector3.ZERO
+	return true
+
+
+## Пока герой в захвате, босс каждый кадр ставит его между лап.
+func set_grab_position(pos: Vector3, look_at_pos: Vector3) -> void:
+	global_position = pos
+	var to := look_at_pos - global_position
+	_body.rotation.y = atan2(to.x, to.z)
+
+
+func end_grab(at: Vector3 = Vector3.INF, push := Vector3.ZERO) -> void:
+	_grabbed_by = null
+	if at != Vector3.INF:
+		global_position = at + Vector3.UP * 0.1
+	velocity = Vector3.ZERO
+	_push = push
+	_invuln = maxf(_invuln, 0.6)
+
+
+func is_grabbed() -> bool:
+	return _grabbed_by != null
+
+
+## Красная вспышка героя от удара.
+func _update_hurt_flash(delta: float) -> void:
+	if _hurt_flash <= 0.0:
+		return
+	_hurt_flash = maxf(0.0, _hurt_flash - delta * 4.0)
+	var tint := Color(1.0, 1.0 - _hurt_flash * 0.6, 1.0 - _hurt_flash * 0.6)
+	for node in _body.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		for i in mi.get_surface_override_material_count():
+			var m := mi.get_surface_override_material(i) as ShaderMaterial
+			if m:
+				m.set_shader_parameter("tint", tint)
+				m.set_shader_parameter("brightness", 1.0 + _hurt_flash * 0.4)
