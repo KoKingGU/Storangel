@@ -17,7 +17,7 @@ const LIST := [
 	{
 		"id": "knight",
 		"name": "Рыцарь",
-		"desc": "Меч: рывок и удар снизу",
+		"desc": "Меч: комбо из трёх ударов",
 		"scene": preload("res://assets/characters/knight/KnightCharacter.glb"),
 		"scale": 1.08,
 		"weapon": "sword",

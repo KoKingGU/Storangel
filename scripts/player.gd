@@ -18,16 +18,19 @@ const ATTACK_COOLDOWN := 0.55
 const CAST_GESTURE := preload("res://scripts/cast_gesture.gd")
 ## Момент жеста «Cast», когда руки выброшены вперёд и вылетает шар (кадр 9 из 17 при 30 fps).
 const CAST_RELEASE := 0.27
-## Комбо мечом (как в видео-референсе): 1 — рывок с горизонтальным взмахом, 2 — присед и удар снизу вверх.
+## Комбо мечом (как в видео-референсе): 1 — рывок с горизонтальным взмахом, 2 — присед и удар снизу вверх,
+## 3 — добивающий: прыжок вперёд и удар сверху вниз в землю двумя руками (с волной по земле).
 ## slash — момент появления следа (с), sweep — сколько длится взмах, combo — с какого момента
 ## можно перейти ко второму удару, lunge — [начало, конец, скорость м/с] рывка вперёд.
 ## Дуга следа: arc = [от°, до°, внутр. радиус, внеш. радиус], center — центр дуги у героя (+Z — вперёд),
-## vertical — дуга в вертикальной плоскости (удар снизу вверх).
+## vertical — дуга в вертикальной плоскости, shock — время удара о землю (волна), -1 — нет.
 const SWORD_COMBO := [
 	{"anim": "Attack1", "slash": 0.16, "sweep": 0.2, "combo": 0.38, "lunge": [0.12, 0.38, 5.0],
-		"arc": [-115.0, 95.0, 0.5, 2.0], "center": Vector3(0.0, 1.1, 0.3), "vertical": false},
-	{"anim": "Attack2", "slash": 0.24, "sweep": 0.2, "combo": 9.0, "lunge": [0.2, 0.4, 2.0],
-		"arc": [-75.0, 150.0, 0.5, 1.95], "center": Vector3(-0.15, 0.95, 0.15), "vertical": true},
+		"arc": [-115.0, 95.0, 0.5, 2.0], "center": Vector3(0.0, 1.1, 0.3), "vertical": false, "shock": -1.0},
+	{"anim": "Attack2", "slash": 0.24, "sweep": 0.2, "combo": 0.44, "lunge": [0.2, 0.4, 2.0],
+		"arc": [-75.0, 150.0, 0.5, 1.95], "center": Vector3(-0.15, 0.95, 0.15), "vertical": true, "shock": -1.0},
+	{"anim": "Attack3", "slash": 0.18, "sweep": 0.15, "combo": 9.0, "lunge": [0.1, 0.33, 4.5],
+		"arc": [125.0, -60.0, 0.5, 1.95], "center": Vector3(-0.05, 0.9, 0.35), "vertical": true, "shock": 0.33},
 ]
 ## Сколько секунд после конца удара ещё можно продолжить комбо.
 const COMBO_GRACE := 0.25
@@ -69,6 +72,7 @@ var _swing := -1
 var _swing_t := 0.0
 var _swing_len := 0.0
 var _swing_slashed := false
+var _swing_shocked := false
 var _swing_next := false
 var _since_swing := 99.0
 var _last_swing := -1
@@ -172,6 +176,7 @@ func _update_sword(delta: float, pressed: bool, dir: Vector3) -> void:
 	if _swing < 0:
 		if pressed:
 			# Сразу после первого удара второе нажатие продолжает комбо, иначе — снова первый удар.
+			# (третий удар начинается с меча над головой, поэтому только из второго — во время него)
 			_start_swing(1 if _since_swing < COMBO_GRACE and _last_swing == 0 else 0, dir)
 		return
 	_swing_t += delta
@@ -181,6 +186,9 @@ func _update_sword(delta: float, pressed: bool, dir: Vector3) -> void:
 	if not _swing_slashed and _swing_t >= float(s.slash):
 		_swing_slashed = true
 		_spawn_slash(s)
+	if not _swing_shocked and float(s.shock) >= 0.0 and _swing_t >= float(s.shock):
+		_swing_shocked = true
+		_spawn_shockwave()
 	if _swing_next and _swing_t >= float(s.combo):
 		_start_swing(_swing + 1, dir)
 	elif _swing_t >= _swing_len:
@@ -200,6 +208,7 @@ func _start_swing(i: int, dir: Vector3) -> void:
 	_swing = i
 	_swing_t = 0.0
 	_swing_slashed = false
+	_swing_shocked = false
 	_swing_next = false
 	_swing_len = _anim.get_animation(a).length
 	_anim.speed_scale = 1.0
@@ -223,6 +232,17 @@ func _spawn_slash(s: Dictionary) -> void:
 		# Плоскость дуги — вертикальная, вдоль взгляда: локальная +X дуги смотрит вверх.
 		xf.basis = xf.basis * Basis(Vector3.BACK, PI / 2.0)
 	SwordSlash.spawn(get_parent(), xf, arc[0], arc[1], arc[2], arc[3], float(s.sweep))
+
+
+## Волна по земле от удара сверху: плоское синее кольцо быстро расходится и гаснет, искры.
+func _spawn_shockwave() -> void:
+	var xf := _body.global_transform.orthonormalized()
+	xf.origin = _body.global_transform * Vector3(0.0, 0.0, 1.35)
+	xf.origin.y = global_position.y + 0.08
+	var ring := SwordSlash.spawn(get_parent(), xf, -180.0, 180.0, 0.55, 1.0, 0.05, 0.0)
+	ring.scale = Vector3.ONE * 0.4
+	ring.create_tween().tween_property(ring, "scale", Vector3.ONE * 1.8, 0.35) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 ## Запоминает безопасные точки и, если персонаж провалился ниже FALL_Y, возвращает его назад.

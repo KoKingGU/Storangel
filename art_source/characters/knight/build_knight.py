@@ -762,10 +762,10 @@ for p, i in zip(main.data.polygons, poly_idx):
 from bpy_extras import anim_utils  # noqa: E402
 
 LOOPS = ["Idle-loop", "Walk-loop", "Run-loop"]
-ATTACKS = ["Attack1", "Attack2"]
+ATTACKS = ["Attack1", "Attack2", "Attack3"]
 ACTIONS = LOOPS + ATTACKS
 WIND = {"Idle-loop": (0.03, 0.015), "Walk-loop": (0.12, 0.04), "Run-loop": (0.3, 0.06),
-        "Attack1": (0.14, 0.05), "Attack2": (0.14, 0.05)}
+        "Attack1": (0.14, 0.05), "Attack2": (0.14, 0.05), "Attack3": (0.2, 0.06)}
 
 bpy.data.objects.remove(demon_body, do_unlink=True)
 bpy.data.objects.remove(demon_eyes, do_unlink=True)
@@ -980,6 +980,35 @@ def locomotion_arms(an):
             PB[b].keyframe_insert("rotation_quaternion", frame=f, group=b)
 
 
+def run_sword_hand(an):
+    """Бег — Mixamo Running без изменений (Running 1.fbx от Art = Mixamo_Running.fbx демоницы),
+    меняется только поворот правой кисти: меч держится клинком назад-вниз и не мотается.
+    Кисть не гнётся (клинок всегда под углом хвата 45° к предплечью), из этого конуса берём
+    направление, ближайшее к «назад-вниз»."""
+    act = bpy.data.actions[an]
+    slot = act.slots[0]
+    cb = anim_utils.action_get_channelbag_for_slot(act, slot)
+    for fc in list(cb.fcurves):
+        if '"RightHand"' in fc.data_path:
+            cb.fcurves.remove(fc)
+    rig.animation_data.action = act
+    rig.animation_data.action_slot = slot
+    f0, f1 = int(act.frame_range[0]), int(act.frame_range[1])
+    prev = {}
+    for f in range(f0, f1 + 1):
+        bpy.context.scene.frame_set(f)
+        upd()
+        lo = PB["RightLowerArm"]
+        F = (lo.tail - lo.head).normalized()
+        D = chest_dir((-0.25, 0.75, -0.6)).normalized()
+        u = D - F * F.dot(D)
+        u = u.normalized() if u.length > 1e-4 else chest_dir((0, 1, 0)).normalized()
+        B = (F * math.cos(GRIP_ANGLE) + u * math.sin(GRIP_ANGLE)).normalized()
+        set_rot("RightHand", hand_with_blade(F, B))
+        fix_quat("RightHand", prev)
+        PB["RightHand"].keyframe_insert("rotation_quaternion", frame=f, group="RightHand")
+
+
 GUARD = {
     "hips": (0, 0, -0.03), "hips_rot": (0, 0, 0), "spine": (3, 0, 0), "chest": (0, 0, 0),
     "feet": {"Left": ((0.13, 0.03, 0.08), 12), "Right": ((-0.13, -0.05, 0.08), -12)},
@@ -1047,6 +1076,33 @@ A2_KEYS = [
 ]
 
 
+# Удар 3 (добивающий): из меча над головой — прыжок вперёд и удар сверху вниз в землю двумя руками.
+OVERHEAD = P(hips=(0, -0.12, 0.0), hips_rot=(0, 0, 2), spine=(-10, 0, 0), chest=(-10, 0, 0),
+             feet={"Left": ((0.16, 0.14, 0.1), 15), "Right": ((-0.15, -0.24, 0.08), -12)},
+             Right=((-0.1, -0.12, 1.74), (-0.8, 0, 0), (-0.02, 0.6, 0.8)),
+             Left=((0.38, 0.12, 1.02), (0.5, 0.6, -0.3), None))
+A3_KEYS = [
+    (1, OVERHEAD),
+    (5, P(OVERHEAD, hips=(0, -0.1, 0.06), spine=(-14, 0, 0), chest=(-12, 0, 0),
+          feet={"Left": ((0.15, 0.2, 0.16), 15), "Right": ((-0.15, -0.3, 0.2), -10)},
+          Right=((-0.08, 0.02, 1.8), (-0.8, 0, 0), (0.0, 0.85, 0.5)),
+          Left=((0.1, -0.05, 1.7), (0.8, 0, 0), None))),
+    (8, P(OVERHEAD, hips=(0, -0.22, -0.08), spine=(14, 0, 0), chest=(8, 0, 0),
+          feet={"Left": ((0.15, 0.28, 0.12), 18), "Right": ((-0.16, -0.45, 0.12), -10)},
+          Right=((-0.06, -0.52, 1.38), (-0.8, 0.3, 0), (0.0, -0.8, 0.6)),
+          Left=((0.04, -0.48, 1.36), (0.8, 0.3, 0), None))),
+    (10, P(OVERHEAD, hips=(0, -0.32, -0.34), hips_rot=(0, 0, 0), spine=(30, 0, 0), chest=(10, 0, 0),
+           feet={"Left": ((0.15, 0.3, 0.1), 18), "Right": ((-0.16, -0.5, 0.08), -10)},
+           Right=((-0.06, -0.66, 0.6), (-0.8, 0.4, 0), (0.0, -0.72, -0.69)),
+           Left=((0.03, -0.62, 0.64), (0.8, 0.4, 0), None))),
+    (18, P(OVERHEAD, hips=(0, -0.3, -0.32), hips_rot=(0, 0, 0), spine=(26, 0, 0), chest=(8, 0, 0),
+           feet={"Left": ((0.15, 0.3, 0.1), 18), "Right": ((-0.16, -0.5, 0.08), -10)},
+           Right=((-0.06, -0.64, 0.62), (-0.8, 0.4, 0), (0.0, -0.7, -0.71)),
+           Left=((0.03, -0.6, 0.66), (0.8, 0.4, 0), None))),
+    (32, GUARD),
+]
+
+
 def apply_pose(spec):
     # Таз: смещение и поворот, позвоночник и грудь — дополнительные повороты относительно родителя.
     set_rot("Hips", euler(spec["hips_rot"]) @ rest["Hips"], rest_head["Hips"] + Vector(spec["hips"]))
@@ -1092,9 +1148,13 @@ for an in LOOPS:
     for fc in list(cb.fcurves):
         if any(k in fc.data_path for k in ('"LeftWing', '"RightWing', '"Tail')):
             cb.fcurves.remove(fc)
-    locomotion_arms(an)
+    if an == "Run-loop":
+        run_sword_hand(an)
+    else:
+        locomotion_arms(an)
 make_attack("Attack1", A1_KEYS)
 make_attack("Attack2", A2_KEYS)
+make_attack("Attack3", A3_KEYS)
 
 for an in ACTIONS:
     act = bpy.data.actions[an]

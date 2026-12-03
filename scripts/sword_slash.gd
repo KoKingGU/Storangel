@@ -98,6 +98,9 @@ func _spark() -> void:
 		return
 	var a := deg_to_rad(lerpf(from_deg, to_deg, spark_at))
 	var p := Vector3(sin(a), 0.0, cos(a)) * outer
+	var full_ring := absf(to_deg - from_deg) >= 359.0
+	if full_ring:
+		p = Vector3.ZERO  # волна по земле: вспышка и искры из центра, вверх
 	# Вспышка-звезда, лицом к камере
 	var quad := QuadMesh.new()
 	quad.size = Vector2(1.3, 1.3)
@@ -122,7 +125,7 @@ func _spark() -> void:
 	sparks.lifetime = 0.4
 	sparks.one_shot = true
 	sparks.explosiveness = 1.0
-	sparks.direction = Vector3(sin(a), 0.6, cos(a))
+	sparks.direction = Vector3(0, 1, 0) if full_ring else Vector3(sin(a), 0.6, cos(a))
 	sparks.spread = 55.0
 	sparks.initial_velocity_min = 2.5
 	sparks.initial_velocity_max = 5.0
