@@ -4,6 +4,7 @@ extends Control
 ##
 ## Клавиши:
 ##   F3 — показать/скрыть FPS и статистику
+##   C  — меню выбора персонажа (оно же открыто при запуске, см. character_select.gd)
 
 ## Защита только для очень больших экранов (больше 2560×1600, например 4K): там мир рисуется
 ## в 2560×1600 и растягивается, иначе видеокарта не справится. Обычные экраны — всегда 1:1.
@@ -13,6 +14,8 @@ const MAX_PIXELS := 2560 * 1600
 @onready var _viewport: SubViewport = $Game/Viewport
 @onready var _world = $Game/Viewport/World
 @onready var _stats: Label = $UI/Stats
+@onready var _select: Control = $UI/CharacterSelect
+@onready var _player: CharacterBody3D = $Game/Viewport/World/Player
 @onready var _outline: ShaderMaterial = preload("res://shaders/outline_material.tres")
 
 
@@ -22,6 +25,15 @@ func _ready() -> void:
 	_world.hint = $UI/Hint
 	_world.ui = $UI
 	($UI/Version as Label).text = "версия " + BuildInfo.VERSION
+	# За меню выбора уже стоит последний выбранный персонаж; пока меню открыто, игрок не ходит.
+	_player.set_character(Characters.index_of(Characters.load_choice()))
+	_select.chosen.connect(_player.set_character)
+	_select.visibility_changed.connect(_on_select_visibility)
+	_on_select_visibility()
+
+
+func _on_select_visibility() -> void:
+	_player.controls_enabled = not _select.visible
 
 
 func _unhandled_input(event: InputEvent) -> void:
