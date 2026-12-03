@@ -1,7 +1,8 @@
 extends Node3D
 ## Кристальный огненный шар из гримуара (по референсу: гранёное красное ядро, светящаяся оболочка,
 ## закрученные ленты и осколки вокруг; в конце — вспышка-звезда и разлёт осколков).
-## Летит прямо, взрывается при попадании во что-то твёрдое или через max_distance.
+## Летит прямо (или доворачивает к захваченной цели), взрывается при попадании во что-то твёрдое
+## или через max_distance. Если у задетого объекта есть take_hit(урон, направление) — наносит урон.
 
 const CORE_SHADER := preload("res://shaders/fireball_core.gdshader")
 const GLOW_SHADER := preload("res://shaders/fireball_glow.gdshader")
@@ -9,9 +10,16 @@ const GLOW_SHADER := preload("res://shaders/fireball_glow.gdshader")
 @export var speed := 14.0
 @export var max_distance := 12.0
 @export var radius := 0.28
+## Урон по цели: случайно от damage_min до damage_max.
+@export var damage_min := 9.0
+@export var damage_max := 14.0
+## Как быстро шар доворачивает к захваченной цели (рад/с).
+@export var homing := 5.0
 
 var direction := Vector3.FORWARD
 var exclude: Array[RID] = []
+## Захваченная цель (узел с aim_point()), может быть null.
+var target: Node3D
 
 var _traveled := 0.0
 var _t := 0.0
@@ -79,6 +87,13 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if _exploded:
 		return
+	if target and is_instance_valid(target) and target.has_method("aim_point"):
+		var want: Vector3 = (target.aim_point() - global_position)
+		if want.length() > 0.05:
+			want = want.normalized()
+			var ang := direction.angle_to(want)
+			if ang > 0.0001:
+				direction = direction.slerp(want, minf(1.0, homing * delta / ang)).normalized()
 	var step := direction * speed * delta
 	var from := global_position
 	var query := PhysicsRayQueryParameters3D.create(from, from + step + direction * radius * 0.6)
@@ -86,6 +101,9 @@ func _physics_process(delta: float) -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		global_position = hit.position - direction * radius * 0.6
+		var c: Object = hit.collider
+		if c and c.has_method("take_hit"):
+			c.take_hit(randf_range(damage_min, damage_max), direction)
 		_explode()
 		return
 	global_position = from + step

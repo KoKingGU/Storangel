@@ -61,7 +61,7 @@ func _process(delta: float) -> void:
 
 ## Выстрел: раскрыть книгу и выпустить огненный шар по направлению `facing`.
 ## `world` — куда добавить снаряд, `exclude` — тела, сквозь которые шар пролетает (сама героиня).
-func cast(world: Node3D, facing: Vector3, exclude: Array[RID] = []) -> void:
+func cast(world: Node3D, facing: Vector3, exclude: Array[RID] = [], target: Node3D = null) -> void:
 	_closed.visible = false
 	_open.visible = true
 	_open_left = open_time
@@ -69,5 +69,10 @@ func cast(world: Node3D, facing: Vector3, exclude: Array[RID] = []) -> void:
 	var ball: Node3D = FIREBALL.new()
 	ball.direction = facing.normalized() if facing.length() > 0.1 else Vector3.FORWARD
 	ball.exclude = exclude
+	ball.target = target
+	if target and target.has_method("aim_point"):
+		var to: Vector3 = target.aim_point() - _visual.global_position
+		if to.length() > 0.1:
+			ball.direction = to.normalized()
 	world.add_child(ball)
 	ball.global_position = _visual.global_position + ball.direction * 0.35
