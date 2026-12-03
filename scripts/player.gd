@@ -61,6 +61,12 @@ const SAFE_INTERVAL := 0.25
 const SAFE_HISTORY := 4
 
 signal fell_off_map
+## Здоровье героини (враги подземелья бьют через take_damage).
+signal health_changed(hp: float, max_hp: float)
+signal hurt(amount: float)
+signal died
+## Золото: монеты из горшков и сундуков подземелья.
+signal gold_changed(gold: int)
 
 @export var move_speed := 6.0
 @export var acceleration := 40.0
@@ -69,6 +75,16 @@ signal fell_off_map
 @export var camera_rig: Node3D
 ## Выключатель страховки (нужен только проверкам, чтобы видеть падение «как есть»).
 @export var respawn_enabled := true
+@export var max_hp := 100.0
+## Неуязвимость после удара (с), героиня мигает.
+const HURT_IFRAMES := 0.9
+
+var hp := 100.0
+var gold := 0
+var dead := false
+var _iframes := 0.0
+var _hurt_flash := 0.0
+var _toon_mats: Array[ShaderMaterial] = []
 
 ## Пока открыто меню выбора персонажа, игрок стоит на месте и не бьёт.
 var controls_enabled := true
@@ -116,6 +132,10 @@ func _ready() -> void:
 	_attach_grimoire()
 	_setup_gesture()
 	_make_marker()
+	hp = max_hp
+	# слои: 1 — мир, 2 — невидимые стены подземелья, 3 — враги (не проходим сквозь них)
+	collision_mask = 1 | 2 | 4
+	_collect_toon_mats()
 	add_child(SwordSlash.make_prewarm_holder())
 	_play("Idle", 1.0)
 
@@ -144,13 +164,13 @@ func set_character(index: int) -> void:
 	if _weapon == "grimoire":
 		_attach_grimoire()
 		_setup_gesture()
+	_collect_toon_mats()
 	_play("Idle", 1.0)
 
 
 func _physics_process(delta: float) -> void:
-	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	if not controls_enabled:
-		input = Vector2.ZERO
+	var can_act := controls_enabled and not dead
+	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back") if can_act else Vector2.ZERO
 	var dir := Vector3(input.x, 0.0, input.y)
 	if camera_rig:
 		dir = dir.rotated(Vector3.UP, camera_rig.global_rotation.y)
@@ -170,15 +190,16 @@ func _physics_process(delta: float) -> void:
 	if respawn_enabled:
 		_track_safe_position(delta)
 
-	if controls_enabled and Input.is_action_just_pressed("lock_target"):
+	_iframes = maxf(0.0, _iframes - delta)
+	if can_act and Input.is_action_just_pressed("lock_target"):
 		_toggle_lock()
 	_update_lock()
 
 	if _weapon == "sword":
-		_update_sword(delta, controls_enabled and Input.is_action_just_pressed("attack"), dir)
+		_update_sword(delta, can_act and Input.is_action_just_pressed("attack"), dir)
 		if _swing >= 0:
 			return
-	else:
+	elif can_act:
 		_update_combo(delta)
 
 	if locked_target:
@@ -233,6 +254,17 @@ func _play(anim_name: String, speed_scale: float) -> void:
 	if _anim.current_animation != a:
 		_anim.play(a, 0.15)
 	_anim.speed_scale = speed_scale
+
+
+## Материалы тела (toon-шейдер из Characters.apply_toon) — для красной вспышки при ударе.
+func _collect_toon_mats() -> void:
+	_toon_mats.clear()
+	for node in _body.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		for i in mi.get_surface_override_material_count():
+			var m := mi.get_surface_override_material(i) as ShaderMaterial
+			if m:
+				_toon_mats.append(m)
 
 
 ## Гримуар парит у левого плеча и догоняет точку-якорь с лёгкой задержкой (сам в мире, top_level).
@@ -327,7 +359,7 @@ func _sword_hit(i: int) -> void:
 	var center := global_position + (facing * 1.35 if heavy else Vector3.ZERO)
 	var reach := 2.4 if heavy else float(s.arc[3]) + 0.6
 	var dmg: Array = SWORD_DAMAGE[i]
-	for n in get_tree().get_nodes_in_group("targetable"):
+	for n in get_tree().get_nodes_in_group("targetable") + get_tree().get_nodes_in_group("breakable"):
 		var c := n as Node3D
 		if c == null or not c.is_visible_in_tree() or not c.has_method("take_hit"):
 			continue
@@ -444,7 +476,11 @@ func _toggle_lock() -> void:
 
 func _update_lock() -> void:
 	if locked_target and (not is_instance_valid(locked_target) or not locked_target.is_inside_tree() \
-			or locked_target.global_position.distance_to(global_position) > LOCK_BREAK):
+			or not locked_target.is_in_group("targetable")):
+		# цель погибла — сразу берём следующую ближайшую (если есть)
+		locked_target = null
+		_toggle_lock()
+	if locked_target and locked_target.global_position.distance_to(global_position) > LOCK_BREAK:
 		locked_target = null
 	_marker.visible = locked_target != null
 	if locked_target:
@@ -466,3 +502,72 @@ func _make_marker() -> void:
 	_marker.top_level = true
 	_marker.visible = false
 	add_child(_marker)
+
+
+func _process(delta: float) -> void:
+	# мигание после удара и красная вспышка
+	if _iframes > 0.0 and not dead:
+		_body.visible = fmod(_iframes, 0.14) > 0.05
+	elif not _body.visible:
+		_body.visible = true
+	if _hurt_flash > 0.0:
+		_hurt_flash = maxf(0.0, _hurt_flash - delta * 4.0)
+		for m in _toon_mats:
+			m.set_shader_parameter("tint", Color(1.0, 1.0 - _hurt_flash * 0.65, 1.0 - _hurt_flash * 0.6))
+
+
+## Удар врага: урон, отбрасывание от from_pos, короткая неуязвимость.
+func take_damage(amount: float, from_pos: Vector3) -> void:
+	if dead or _iframes > 0.0 or not controls_enabled:
+		return
+	hp = maxf(0.0, hp - amount)
+	_iframes = HURT_IFRAMES
+	_hurt_flash = 1.0
+	var away := global_position - from_pos
+	away.y = 0.0
+	if away.length() > 0.01:
+		velocity += away.normalized() * 7.0
+	if camera_rig and camera_rig.has_method("shake"):
+		camera_rig.shake(0.15)
+	hurt.emit(amount)
+	health_changed.emit(hp, max_hp)
+	if hp <= 0.0:
+		dead = true
+		locked_target = null
+		died.emit()
+
+
+func heal(amount: float) -> void:
+	if dead:
+		return
+	hp = minf(max_hp, hp + amount)
+	health_changed.emit(hp, max_hp)
+
+
+func add_gold(amount: int) -> void:
+	gold += amount
+	gold_changed.emit(gold)
+
+
+func heal_full() -> void:
+	hp = max_hp
+	dead = false
+	_iframes = 0.0
+	health_changed.emit(hp, max_hp)
+
+
+## Мгновенно переставить героиню (портал, возвращение домой).
+func teleport(xform: Transform3D) -> void:
+	global_position = xform.origin
+	velocity = Vector3.ZERO
+	_body.rotation.y = xform.basis.get_euler().y
+	_safe_points.clear()
+	_safe_timer = 0.0
+	locked_target = null
+	_queued = false
+	_busy = 0.0
+	_combo_left = 0.0
+	if camera_rig:
+		camera_rig.global_position = global_position
+	if _grimoire:
+		_grimoire.snap.call_deferred()   # книга не «летит» за героиней через весь мир

@@ -43,6 +43,7 @@ func _ready() -> void:
 	_apply_resolution()
 	get_viewport().size_changed.connect(_apply_resolution)
 	_world.hint = $UI/Hint
+	_world.ui = $UI
 	($UI/Version as Label).text = "версия " + BuildInfo.VERSION
 	# За меню уже стоит последний выбранный персонаж; пока открыто любое меню, игрок не ходит.
 	_player.set_character(Characters.index_of(Characters.load_choice()))
@@ -60,7 +61,7 @@ func _ready() -> void:
 	_menu.settings_pressed.connect(_open_settings)
 	_menu.resume_pressed.connect(func(): _go(Screen.GAME))
 	_menu.change_hero_pressed.connect(func(): _open_select(Screen.GAME))
-	_menu.main_menu_pressed.connect(func(): _go(Screen.MAIN))
+	_menu.main_menu_pressed.connect(_to_main_menu)
 
 	_settings = SettingsMenu.new()
 	_settings.name = "SettingsMenu"
@@ -94,8 +95,21 @@ func _go(screen: Screen) -> void:
 		_menu_camera.activate(_game_camera, _sun)
 	elif not cinematic and _menu_camera.current:
 		_menu_camera.deactivate()
-	_player.controls_enabled = screen == Screen.GAME
+	# В игре управление включается, только если мир не занят переходом (портал, гибель героини).
+	_player.controls_enabled = screen == Screen.GAME and not _world_busy()
 	_apply_settings()
+
+
+func _world_busy() -> bool:
+	return bool(_world.get("_busy"))
+
+
+## «Главное меню» из паузы: если героиня в подземелье, забег заканчивается и она возвращается на остров
+## (за главным меню камера облетает именно остров).
+func _to_main_menu() -> void:
+	if bool(_world.get("_in_dungeon")) and not _world_busy() and _world.has_method("_return_home"):
+		_world._return_home(_world._spawn_transform())
+	_go(Screen.MAIN)
 
 
 func _open_select(from: Screen) -> void:
@@ -119,12 +133,19 @@ func _on_hero_chosen(index: int) -> void:
 
 func _apply_settings() -> void:
 	_controls_label.visible = Settings.show_controls and _screen == Screen.GAME
+	# Полоска здоровья, золото и подсказки не просвечивают сквозь меню (прячем прозрачностью,
+	# чтобы не спорить с main.gd, который сам включает и выключает их видимость).
+	for n in ["HealthBar", "Gold", "Hint"]:
+		var c := get_node_or_null("UI/" + n) as CanvasItem
+		if c:
+			c.modulate.a = 1.0 if _screen == Screen.GAME else 0.0
 	_stats.visible = Settings.show_fps
-	_controls_label.text = "%s — ходьба   ·   %s / ЛКМ — удар (3 подряд — комбо)   ·   %s / ПКМ — захват цели   ·   C — сменить героя   ·   Esc — пауза и настройки" % [
+	_controls_label.text = "%s — ходьба   ·   %s / ЛКМ — удар   ·   %s / ПКМ — захват цели   ·   %s — действие   ·   C — сменить героя   ·   Esc — меню" % [
 		"".join([Settings.key_name(Settings.primary_key("move_forward")), Settings.key_name(Settings.primary_key("move_left")),
 			Settings.key_name(Settings.primary_key("move_back")), Settings.key_name(Settings.primary_key("move_right"))]) + " / стрелки",
 		Settings.key_name(Settings.primary_key("attack")),
 		Settings.key_name(Settings.primary_key("lock_target")),
+		Settings.key_name(Settings.primary_key("interact")),
 	]
 
 
@@ -151,6 +172,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
+	# Переходы в мире (портал, гибель) сами включают управление по окончании — пока открыто меню, держим его выключенным.
+	if _screen != Screen.GAME and _player.controls_enabled:
+		_player.controls_enabled = false
 	if _stats.visible:
 		_stats.text = "FPS %d  |  мир %dx%d  |  вызовов отрисовки %d\nF3 — скрыть" % [
 			Engine.get_frames_per_second(), _viewport.size.x, _viewport.size.y,

@@ -98,8 +98,25 @@ func _physics_process(delta: float) -> void:
 				direction = direction.slerp(want, minf(1.0, homing * delta / ang)).normalized()
 	var step := direction * speed * delta
 	var from := global_position
+	# Низкие предметы (горшки, ящики подземелья): шар летит на высоте груди и прошёл бы над ними,
+	# а вылетает из книги сбоку от героини — поэтому задеваем всё ломаемое в метре от пути шара.
+	var a2 := Vector2(from.x, from.z)
+	var ab := Vector2(step.x, step.z)
+	for n in get_tree().get_nodes_in_group("breakable"):
+		var bp: Vector3 = (n as Node3D).global_position
+		var dy := from.y - bp.y
+		if dy < -0.3 or dy > 2.2:
+			continue
+		var p2 := Vector2(bp.x, bp.z)
+		var k := clampf((p2 - a2).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+		if (a2 + ab * k).distance_to(p2) < radius + 0.8:
+			n.take_hit(randf_range(damage_min, damage_max), direction, heavy)
+			global_position = from + step * k
+			_explode()
+			return
 	var query := PhysicsRayQueryParameters3D.create(from, from + step + direction * radius * 0.6)
 	query.exclude = exclude
+	query.collision_mask = 1 | 4   # мир и враги; невидимые стены подземелья (слой 2) не мешают
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		global_position = hit.position - direction * radius * 0.6

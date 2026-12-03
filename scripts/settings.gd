@@ -16,6 +16,7 @@ const REBINDABLE := [
 	{"action": "move_right", "name": "Вправо"},
 	{"action": "attack", "name": "Удар"},
 	{"action": "lock_target", "name": "Захват цели"},
+	{"action": "interact", "name": "Действие (сундук, круг)"},
 ]
 
 const UI_SOUNDS := {
