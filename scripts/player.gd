@@ -12,11 +12,23 @@ const RUN_THRESHOLD := 3.0
 const GRIMOIRE := preload("res://scripts/grimoire.gd")
 ## Где парит гримуар относительно героини (её +X — левая сторона, +Z — вперёд).
 const GRIMOIRE_ANCHOR := Vector3(0.85, 1.3, 0.15)
-## Пауза между ударами (с).
-const ATTACK_COOLDOWN := 0.55
+## Комбо из трёх ударов (J / ЛКМ подряд):
+##   1 — шар одной рукой (случайно левой или правой), 2 — шар другой рукой,
+##   3 — добивание обеими руками: веер из трёх шаров, центральный большой и бьёт сильнее.
+## COMBO_BUSY — сколько длится удар (с), раньше следующий не начнётся; нажатие в это время
+## запоминается и выполняется сразу после. COMBO_WINDOW — сколько ждём следующего нажатия
+## после удара, иначе комбо начинается сначала. После добивания — пауза FINISHER_RECOVERY.
+const COMBO_BUSY := [0.0, 0.36, 0.36, 0.5]
+const COMBO_WINDOW := 0.6
+const FINISHER_RECOVERY := 0.35
 const CAST_GESTURE := preload("res://scripts/cast_gesture.gd")
 ## Момент жеста «Cast», когда руки выброшены вперёд и вылетает шар (кадр 9 из 17 при 30 fps).
 const CAST_RELEASE := 0.27
+## Захват цели (Tab / ПКМ): ищем цели группы "targetable" ближе LOCK_RANGE,
+## захват слетает, если цель дальше LOCK_BREAK.
+const LOCK_RANGE := 16.0
+const LOCK_BREAK := 20.0
+const TARGET_MARKER := preload("res://shaders/target_marker.gdshader")
 
 ## Страховка от падения: невидимые стены (scenes/map_bounds.tscn) не пускают за край карты,
 ## но если персонаж всё же оказался ниже FALL_Y, он возвращается на последнюю безопасную точку.
@@ -42,8 +54,15 @@ signal fell_off_map
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _anim: AnimationPlayer
 var _grimoire: GRIMOIRE
-var _attack_cd := 0.0
+var _combo_step := 0        # последний выполненный удар комбо (0 — ещё не было)
+var _combo_left := 0.0      # сколько ещё можно продолжить комбо (с)
+var _busy := 0.0            # сколько ещё длится текущий удар (с)
+var _queued := false        # нажали во время удара — выполнить следующий сразу после
+var _last_side := "Left"
 var _gesture: CAST_GESTURE
+## Захваченная цель (null — нет захвата).
+var locked_target: Node3D
+var _marker: MeshInstance3D
 var _safe_points: Array[Vector3] = []
 var _safe_timer := 0.0
 
@@ -61,6 +80,7 @@ func _ready() -> void:
 	_apply_toon(_body)
 	_attach_grimoire()
 	_setup_gesture()
+	_make_marker()
 	_play("Idle", 1.0)
 
 
@@ -83,16 +103,17 @@ func _physics_process(delta: float) -> void:
 	if respawn_enabled:
 		_track_safe_position(delta)
 
-	_attack_cd = maxf(0.0, _attack_cd - delta)
-	if Input.is_action_just_pressed("attack") and _attack_cd <= 0.0 and _grimoire:
-		_attack_cd = ATTACK_COOLDOWN
-		if _gesture:
-			_gesture.play()
-			get_tree().create_timer(CAST_RELEASE).timeout.connect(_release_cast)
-		else:
-			_release_cast()
+	if Input.is_action_just_pressed("lock_target"):
+		_toggle_lock()
+	_update_lock()
 
-	if dir.length_squared() > 0.001:
+	_update_combo(delta)
+
+	if locked_target:
+		# С захватом всегда смотрим на цель (идём боком / спиной вперёд)
+		var to := locked_target.global_position - global_position
+		_body.rotation.y = lerp_angle(_body.rotation.y, atan2(to.x, to.z), clamp(turn_speed * delta, 0.0, 1.0))
+	elif dir.length_squared() > 0.001:
 		var target_yaw := atan2(dir.x, dir.z)
 		_body.rotation.y = lerp_angle(_body.rotation.y, target_yaw, clamp(turn_speed * delta, 0.0, 1.0))
 
@@ -171,13 +192,57 @@ func _attach_grimoire() -> void:
 
 
 
+## Комбо: приём нажатий, очередь и окно продолжения.
+func _update_combo(delta: float) -> void:
+	_busy = maxf(0.0, _busy - delta)
+	_combo_left = maxf(0.0, _combo_left - delta)
+	if _grimoire == null:
+		return
+	if Input.is_action_just_pressed("attack"):
+		if _busy > 0.0:
+			_queued = true
+		else:
+			_attack()
+	elif _queued and _busy <= 0.0:
+		_queued = false
+		_attack()
+
+
+func _attack() -> void:
+	var step := 1
+	if _combo_left > 0.0 and _combo_step < 3:
+		step = _combo_step + 1
+	_combo_step = step
+	_busy = COMBO_BUSY[step]
+	_combo_left = _busy + COMBO_WINDOW
+	var side: String
+	match step:
+		1: side = "Left" if randf() < 0.5 else "Right"
+		2: side = "Right" if _last_side == "Left" else "Left"
+		_: side = "Both"
+	_last_side = side
+	if step == 3:
+		_busy += FINISHER_RECOVERY
+		_combo_left = 0.0
+		_queued = false
+	if _gesture:
+		_gesture.play(side)
+		get_tree().create_timer(CAST_RELEASE).timeout.connect(_release_cast.bind(step == 3))
+	else:
+		_release_cast(step == 3)
+
+
 ## Выстрел в момент, когда руки выброшены вперёд (направление берём на этот момент).
-func _release_cast() -> void:
+func _release_cast(finisher := false) -> void:
 	if _grimoire == null:
 		return
 	var facing := Vector3(sin(_body.rotation.y), 0.0, cos(_body.rotation.y))
 	var ignore: Array[RID] = [get_rid()]
-	_grimoire.cast(get_parent(), facing, ignore)
+	var t: Node3D = locked_target if locked_target and is_instance_valid(locked_target) else null
+	if t:
+		var to := t.global_position - global_position
+		facing = Vector3(to.x, 0.0, to.z).normalized()
+	_grimoire.cast(get_parent(), facing, ignore, t, finisher)
 
 
 ## Жест рук при ударе — модификатор скелета поверх Idle / Walk / Run (scripts/cast_gesture.gd).
@@ -191,3 +256,52 @@ func _setup_gesture() -> void:
 	if not _gesture.setup(_anim):
 		_gesture.queue_free()
 		_gesture = null
+
+
+## Tab / ПКМ: без захвата — берём ближайшую цель (предпочитая ту, что перед героиней),
+## с захватом — переключаемся на следующую, а если других нет — снимаем захват.
+func _toggle_lock() -> void:
+	var facing := Vector3(sin(_body.rotation.y), 0.0, cos(_body.rotation.y))
+	var best: Node3D = null
+	var best_score := INF
+	for n in get_tree().get_nodes_in_group("targetable"):
+		var c := n as Node3D
+		if c == null or c == locked_target or not c.is_visible_in_tree():
+			continue
+		var to := c.global_position - global_position
+		to.y = 0.0
+		var d := to.length()
+		if d > LOCK_RANGE:
+			continue
+		# Цели за спиной считаем вдвое дальше
+		var score := d * (1.0 + 0.5 * (1.0 - facing.dot(to / maxf(d, 0.001))))
+		if score < best_score:
+			best_score = score
+			best = c
+	locked_target = best
+
+
+func _update_lock() -> void:
+	if locked_target and (not is_instance_valid(locked_target) or not locked_target.is_inside_tree() \
+			or locked_target.global_position.distance_to(global_position) > LOCK_BREAK):
+		locked_target = null
+	_marker.visible = locked_target != null
+	if locked_target:
+		_marker.global_position = locked_target.global_position + Vector3.UP * 0.17
+
+
+## Метка захвата — кольцо на земле под целью (shaders/target_marker.gdshader).
+func _make_marker() -> void:
+	_marker = MeshInstance3D.new()
+	_marker.name = "TargetMarker"
+	var quad := PlaneMesh.new()
+	quad.size = Vector2(1.6, 1.6)
+	_marker.mesh = quad
+	var m := ShaderMaterial.new()
+	m.shader = TARGET_MARKER
+	m.render_priority = 5
+	_marker.material_override = m
+	_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_marker.top_level = true
+	_marker.visible = false
+	add_child(_marker)

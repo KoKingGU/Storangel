@@ -1,7 +1,9 @@
 extends SkeletonModifier3D
 ## Жест рук при ударе поверх ходьбы/бега: проигрывает анимацию «Cast» только для верхней части тела
 ## (корпус, руки, голова, крылья), ноги продолжают Idle / Walk / Run из AnimationPlayer.
-## Каждый раз жест делает случайно одна рука, вторая остаётся в позе бега/ходьбы.
+## Обычный удар делает одна рука (левая или правая), вторая остаётся в позе бега/ходьбы;
+## добивание комбо ("Both") — обеими руками, как анимация «Cast» целиком.
+## Если новый жест начинается, пока не закончился старый, поза плавно перетекает из прежней.
 ## SkeletonModifier3D применяется после анимации, поэтому мы смешиваем поверх уже готовой позы.
 
 ## Кости, которые двигает жест.
@@ -21,8 +23,10 @@ var _anim: Animation
 var _tracks: Array = []   # [индекс дорожки, индекс кости, имя кости, вес, дорожка-источник, зеркалить]
 var _by_name := {}        # имя кости -> индекс дорожки
 var _time := -1.0
-## Какая рука жестикулирует в текущем ударе: "Left" или "Right".
+## Какая рука жестикулирует в текущем ударе: "Left", "Right" или "Both".
 var side := "Left"
+var _last := {}    # кость -> поворот, выставленный в прошлом кадре
+var _from := {}    # поза, из которой перетекаем при перезапуске
 
 
 ## Подготовка: взять анимацию «Cast» из AnimationPlayer персонажа.
@@ -45,17 +49,20 @@ func setup(player: AnimationPlayer) -> bool:
 
 
 ## Начать жест. Возвращает длину жеста (с), чтобы подогнать момент выстрела.
-func play() -> float:
+func play(which := "") -> float:
 	if _anim == null:
 		return 0.0
+	_from = _last.duplicate() if _time >= 0.0 else {}
 	_time = 0.0
-	side = "Left" if randf() < 0.5 else "Right"
+	side = which if which != "" else ("Left" if randf() < 0.5 else "Right")
 	var other := "Right" if side == "Left" else "Left"
 	for e in _tracks:
 		var bone_name: String = e[2]
 		e[4] = e[0]
 		e[5] = false
-		if bone_name.contains("Wing"):
+		if side == "Both":
+			e[3] = 1.0
+		elif bone_name.contains("Wing"):
 			e[3] = 1.0
 		elif bone_name.begins_with(other):
 			e[3] = 0.0   # вторая рука не двигается
@@ -78,15 +85,21 @@ func _process_modification_with_delta(delta: float) -> void:
 	var length := _anim.length
 	if _time >= length:
 		_time = -1.0
+		_last.clear()
 		return
 	var w := minf(_time / BLEND_IN, 1.0) * minf((length - _time) / BLEND_OUT, 1.0)
 	var skel := get_skeleton()
+	_last.clear()
 	for e in _tracks:
 		var bw: float = w * e[3]
-		if bw <= 0.0:
+		if bw <= 0.0 and not (_from.has(e[1]) and _time < BLEND_IN):
 			continue
 		var q: Quaternion = _anim.rotation_track_interpolate(e[4], _time)
 		if e[5]:
 			q = Quaternion(q.x, -q.y, -q.z, q.w)
 		var b: int = e[1]
-		skel.set_bone_pose_rotation(b, skel.get_bone_pose_rotation(b).slerp(q, bw))
+		var r := skel.get_bone_pose_rotation(b).slerp(q, bw)
+		if _from.has(b) and _time < BLEND_IN:
+			r = (_from[b] as Quaternion).slerp(r, _time / BLEND_IN)
+		skel.set_bone_pose_rotation(b, r)
+		_last[b] = r

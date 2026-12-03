@@ -3,6 +3,10 @@ extends Node3D
 ## Парит у её плеча: догоняет точку-якорь с задержкой, покачивается вверх-вниз и поворачивается (idle).
 ## cast(): книга раскрывается и выпускает кристальный огненный шар (scripts/fireball.gd).
 
+## Угол между шарами веера при добивании комбо (град).
+const FAN_ANGLE := 20.0
+## Во сколько раз центральный шар добивания больше обычного.
+const FINISHER_SIZE := 2.4
 const CLOSED := preload("res://assets/weapons/grimoire/Grimoire_Closed.glb")
 const OPEN := preload("res://assets/weapons/grimoire/Grimoire_Open.glb")
 const FIREBALL := preload("res://scripts/fireball.gd")
@@ -60,14 +64,42 @@ func _process(delta: float) -> void:
 
 
 ## Выстрел: раскрыть книгу и выпустить огненный шар по направлению `facing`.
-## `world` — куда добавить снаряд, `exclude` — тела, сквозь которые шар пролетает (сама героиня).
-func cast(world: Node3D, facing: Vector3, exclude: Array[RID] = []) -> void:
+## `world` — куда добавить снаряд, `exclude` — тела, сквозь которые шар пролетает (сама героиня),
+## `target` — захваченная цель (шар летит в неё), `finisher` — добивание комбо:
+## веер из трёх шаров, центральный крупнее и бьёт сильнее, боковые доворачивают к цели.
+func cast(world: Node3D, facing: Vector3, exclude: Array[RID] = [], target: Node3D = null,
+		finisher := false) -> void:
 	_closed.visible = false
 	_open.visible = true
-	_open_left = open_time
-	_kick = 1.0
+	_open_left = open_time * (1.4 if finisher else 1.0)
+	_kick = 1.6 if finisher else 1.0
+	var dir := facing.normalized() if facing.length() > 0.1 else Vector3.FORWARD
+	if target and target.has_method("aim_point"):
+		var to: Vector3 = target.aim_point() - _visual.global_position
+		if to.length() > 0.1:
+			dir = to.normalized()
+	if not finisher:
+		_spawn(world, dir, exclude, target, 1.0, false)
+		return
+	_spawn(world, dir, exclude, target, FINISHER_SIZE, true)
+	for a in [-FAN_ANGLE, FAN_ANGLE]:
+		_spawn(world, dir.rotated(Vector3.UP, deg_to_rad(a)), exclude, target, 0.8, false)
+
+
+func _spawn(world: Node3D, dir: Vector3, exclude: Array[RID], target: Node3D, size: float, heavy: bool) -> void:
 	var ball: Node3D = FIREBALL.new()
-	ball.direction = facing.normalized() if facing.length() > 0.1 else Vector3.FORWARD
+	ball.direction = dir
 	ball.exclude = exclude
+	ball.target = target
+	ball.radius *= size
+	ball.heavy = heavy
+	if heavy:
+		ball.damage_min = 30.0
+		ball.damage_max = 40.0
+		ball.speed = 11.0       # тяжёлый — летит чуть медленнее, его успеваешь разглядеть
+		ball.max_distance = 14.0
+	elif size < 1.0:
+		ball.damage_min = 6.0
+		ball.damage_max = 9.0
 	world.add_child(ball)
-	ball.global_position = _visual.global_position + ball.direction * 0.35
+	ball.global_position = _visual.global_position + dir * (0.35 + ball.radius)
