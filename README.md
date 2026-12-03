@@ -12,6 +12,9 @@ RPG на Godot 4 (стиль low-poly toon). Сейчас в проекте ст
 - Подойди к арке-порталу на севере — появится подсказка.
 - **F3** — FPS и статистика.
 
+Персонаж не падает за край карты: по краям острова, моста, дорожки и арены стоят невидимые стены,
+а если он всё же упал, возвращается на последнюю безопасную точку — [docs/MAP_BOUNDS.md](docs/MAP_BOUNDS.md).
+
 Про оптимизацию для браузера и рисованный стиль (спрайты вместо колонн и деревьев) — [docs/PERFORMANCE_AND_STYLE.md](docs/PERFORMANCE_AND_STYLE.md).
 
 ## Как открыть в Godot
@@ -27,11 +30,12 @@ RPG на Godot 4 (стиль low-poly toon). Сейчас в проекте ст
 | Папка | Что там |
 | --- | --- |
 | `scenes/main.tscn` | Главная сцена: локация, свет, игрок, камера, контуры |
+| `scenes/map_bounds.tscn` | Невидимые стены по краю карты (строится скриптом `tools/build_map_bounds.gd`) |
 | `scripts/` | `game_root.gd` (пиксельный рендер, качество, F3), `main.gd` (спавн, toon-материалы, портал), `level_batcher.gd` (пачки MultiMesh), `painted_props.gd` (рисованные спрайты), `player.gd` (ходьба, анимации, toon-материалы игрока), `camera_rig.gd` |
 | `assets/characters/demon/` | демоница — модель игрока со скелетом и анимациями Idle/Walk/Run (исходник — `art_source/characters/demon/`) |
 | `assets/arena/` | арена «Заросший двор храма» за мостом (сделана в Blender, исходник и скрипт переноса — `art_source/hades_arena/`) |
 | `assets/sprites/` | рисованные спрайты модулей (`.png` + `.json` с точкой основания) — можно перерисовать вручную |
-| `tools/` | запекание модулей в спрайты (`bake_sprites.gd`) и процедурное «рисование» (`paint_sprites.py`) |
+| `tools/` | запекание модулей в спрайты (`bake_sprites.gd`) и процедурное «рисование» (`paint_sprites.py`), построение и проверка границ карты (`build_map_bounds.gd`, `check_map_bounds.gd`) |
 | `assets/start_zone/` | `start_zone.glb` (вся локация) и `modules/*.glb` (26 модулей для новых уровней) |
 | `shaders/` | toon-шейдер по вершинным цветам, toon-шейдер персонажей и шейдер контуров |
 | `art_source/` | исходники: `start_zone.blend`, скрипт генерации `build_start_zone.py`, палитры, описание дизайн-системы. Godot эту папку не импортирует |
