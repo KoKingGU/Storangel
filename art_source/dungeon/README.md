@@ -8,7 +8,8 @@
 | `build_dungeon_floor.py` | Этаж подземелья (по номеру) + предметы → `assets/dungeon/floor_N.glb`, `assets/dungeon/Props.glb`, `DungeonFloor_N.blend` |
 | `build_enemies.py` | Враги (модель, риг, анимации) → `assets/enemies/Shade.glb`, `Keeper.glb`, `Enemies.blend` |
 | `build_werewolf.py` | Оборотень (модель, риг, анимации) → `assets/enemies/Werewolf.glb`, `Werewolf.blend` |
-| `DungeonFloor_1.blend`, `Enemies.blend`, `Werewolf.blend` | Результат в Blender (можно править руками) |
+| `build_wolf.py` | Лютоволк (модель, риг, анимации) → `assets/enemies/Wolf.glb`, `Wolf.blend` |
+| `DungeonFloor_1.blend`, `Enemies.blend`, `Werewolf.blend`, `Wolf.blend` | Результат в Blender (можно править руками) |
 
 Пересобрать (в открытом Blender, в пустой сцене — скрипт удаляет все объекты):
 
@@ -75,3 +76,15 @@ exec(open(r"<папка>/build_enemies.py", encoding="utf-8").read(), {"OUT_DIR"
 Кости: Root, Hips, Spine, Chest, Neck, Head, Jaw, Tail1–3, Shoulder/UpperArm/LowerArm/Hand _L/_R,
 Thigh/Shin/Foot/Toe _L/_R. Анимации: `Idle-loop` (дыхание, хвост, пасть), `Move-loop` (бег),
 `Attack` (удар когтями правой лапой с рывком, попадание на кадре 12 ≈ 0,37 с), `Hit`, `Death` (падает на спину).
+
+### Лютоволк (`Wolf.glb`, ~3300 треугольников)
+
+По референсу: огромный белый волк на четырёх лапах (холка ~1,2 м, длина с хвостом ~2,9 м). Пышная грива
+из слоёв перьевидных прядей вокруг головы, шеи и груди, «манишка» до лап, большие розовые уши, нахмуренные
+брови, светящиеся бирюзовые глаза, оскал с красными дёснами и клыками, коричневый нос. Лапы серые,
+с пучками шерсти у запястий и скакательных суставов, большие кремовые когти, пушистый хвост загнут вверх.
+
+Кости: Root, Hips, Spine, Chest, Neck, Head, Jaw, Tail1–3, FrontUpper/FrontLower/FrontPaw _L/_R,
+Thigh/Shin/Foot/Paw _L/_R. Анимации: `Idle-loop` (стойка, рычание, хвост), `Move-loop` (галоп),
+`Attack` (присел — прыжок с распахнутой пастью — укус на кадре 12 ≈ 0,4 с — треплет), `Hit`,
+`Death` (заваливается на бок).
