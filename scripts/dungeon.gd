@@ -1,7 +1,8 @@
 extends Node3D
-## Подземелье: этажи из Blender (art_source/dungeon/build_dungeon_floor.py), список — scripts/dungeon_floors.gd.
-## Этаж — сеть комнат и коридоров. Код читает только маркеры этажа, поэтому новые этажи добавляются без
-## изменений здесь:
+## Подземелье: этажи — список в scripts/dungeon_floors.gd. Каждый вход и спуск строит новый этаж
+## процедурно (scripts/dungeon_generator.gd: план комнат и коридоров, пол, скалы, коллизии, декор
+## из модульного набора Blender art_source/dungeon/build_dungeon_kit.py). Этаж может быть и готовой
+## моделью (ключ "scene" в записи этажа). Код ниже читает только маркеры этажа:
 ##   PlayerSpawn, Ascent (круг возврата наверх), Descent (спуск на следующий этаж),
 ##   Room_<nn>_<вид>[_<волны>] — комната (масштаб маркера = половина размера), вид: start, fight, treasure, storage, exit;
 ##   Door_<nn> — проход между коридором и комнатой (масштаб X = половина ширины);
@@ -14,6 +15,8 @@ signal message(text: String)
 
 const FLOORS := preload("res://scripts/dungeon_floors.gd")
 const PROPS := preload("res://assets/dungeon/Props.glb")
+const KIT := preload("res://assets/dungeon/DungeonKit.glb")
+const GENERATOR := preload("res://scripts/dungeon_generator.gd")
 const TOON_MATERIAL := preload("res://shaders/toon_material.tres")
 const LIGHT_POOL := preload("res://shaders/light_pool.gdshader")
 const ENEMY := preload("res://scripts/enemy.gd")
@@ -31,9 +34,13 @@ var player: CharacterBody3D
 var camera: Camera3D
 var sun_dir := Vector3(-0.5, -0.7, -0.5)
 var floor_index := 0
+## Сид плана для проверки и отладки (−1 — новый случайный план при каждом входе).
+var debug_seed := -1
+var last_seed := 0
 
 var _level: Node3D
 var _props: Node3D
+var _kit: Node3D
 var _rooms: Array = []        # {name, kind, waves, center: Vector2, half: Vector2, doors: [], state, wave}
 var _doors: Array = []        # {marker, barrier}
 var _chests: Array = []
@@ -50,6 +57,7 @@ var _stone: ShaderMaterial
 
 func _ready() -> void:
 	_props = PROPS.instantiate()   # образцы предметов (не в дереве сцены, только для копирования)
+	_kit = KIT.instantiate()       # модули декора для генератора (тоже вне дерева)
 	_stone = (TOON_MATERIAL as ShaderMaterial).duplicate() as ShaderMaterial
 
 
@@ -57,9 +65,12 @@ func _exit_tree() -> void:
 	if _props:
 		_props.free()
 		_props = null
+	if _kit:
+		_kit.free()
+		_kit = null
 
 
-## Вход в подземелье с поверхности: первый этаж заново (враги, предметы, сундуки — всё на месте).
+## Вход в подземелье с поверхности: первый этаж заново, с новым планом (враги, предметы, сундуки — всё на месте).
 func enter() -> void:
 	load_floor(0)
 	_prewarm()
@@ -88,7 +99,15 @@ func load_floor(index: int) -> void:
 	var info: Dictionary = FLOORS.get_floor(floor_index)
 	_stone.set_shader_parameter("brightness", float(info.get("brightness", 1.0)))
 	_stone.set_shader_parameter("tint", info.get("tint", Color.WHITE))
-	_level = (load(info.scene) as PackedScene).instantiate()
+	if info.has("scene"):
+		_level = (load(info.scene) as PackedScene).instantiate()
+	else:
+		var gen = GENERATOR.new()
+		var s: int = int(info.get("seed", debug_seed if debug_seed >= 0 else randi() % 1000000))
+		_level = gen.build(info, s, _kit)
+		last_seed = gen.stats.seed
+		print("Подземелье: %s — сид %d, комнат %d, %.0f мс" % [info.name, last_seed, gen.stats.rooms,
+			gen.stats.plan_ms + gen.stats.mesh_ms + gen.stats.decor_ms])
 	_level.name = "Level"
 	add_child(_level)
 	_apply_materials(_level)
