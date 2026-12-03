@@ -3,8 +3,12 @@ extends Control
 ## Качество не меняется ни клавишами, ни автоматически.
 ##
 ## Клавиши:
-##   F3 — показать/скрыть FPS и статистику
-##   C  — меню выбора персонажа (оно же открыто при запуске, см. character_select.gd)
+##   F3  — показать/скрыть FPS и статистику
+##   C   — меню выбора персонажа (character_select.gd)
+##   Esc — пауза (ui/main_menu.gd)
+##
+## Порядок экранов: главное меню (живой фон — облёт острова) → «Играть» → выбор героя → игра.
+## Из главного меню и паузы открываются настройки (ui/settings_menu.gd).
 
 ## Защита только для очень больших экранов (больше 2560×1600, например 4K): там мир рисуется
 ## в 2560×1600 и растягивается, иначе видеокарта не справится. Обычные экраны — всегда 1:1.
@@ -17,6 +21,22 @@ const MAX_PIXELS := 2560 * 1600
 @onready var _select: Control = $UI/CharacterSelect
 @onready var _player: CharacterBody3D = $Game/Viewport/World/Player
 @onready var _outline: ShaderMaterial = preload("res://shaders/outline_material.tres")
+@onready var _controls_label: Label = $UI/Controls
+@onready var _game_camera: Camera3D = $Game/Viewport/World/CameraRig/Camera3D
+@onready var _sun: DirectionalLight3D = $Game/Viewport/World/Sun
+
+const MainMenu := preload("res://scripts/ui/main_menu.gd")
+const SettingsMenu := preload("res://scripts/ui/settings_menu.gd")
+const MenuCamera := preload("res://scripts/ui/menu_camera.gd")
+
+enum Screen { MAIN, SELECT, GAME, PAUSE, SETTINGS }
+
+var _screen := Screen.MAIN
+var _menu: MainMenu
+var _settings: SettingsMenu
+var _menu_camera: Camera3D
+var _select_from := Screen.MAIN    # куда вернуться из выбора героя по «Назад»
+var _settings_from := Screen.MAIN  # куда вернуться из настроек
 
 
 func _ready() -> void:
@@ -24,15 +44,88 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_apply_resolution)
 	_world.hint = $UI/Hint
 	($UI/Version as Label).text = "версия " + BuildInfo.VERSION
-	# За меню выбора уже стоит последний выбранный персонаж; пока меню открыто, игрок не ходит.
+	# За меню уже стоит последний выбранный персонаж; пока открыто любое меню, игрок не ходит.
 	_player.set_character(Characters.index_of(Characters.load_choice()))
-	_select.chosen.connect(_player.set_character)
-	_select.visibility_changed.connect(_on_select_visibility)
-	_on_select_visibility()
+	_select.chosen.connect(_on_hero_chosen)
+	_select.back_requested.connect(func(): _go(_select_from))
+
+	_menu_camera = MenuCamera.new()
+	_menu_camera.name = "MenuCamera"
+	_world.add_child(_menu_camera)
+
+	_menu = MainMenu.new()
+	_menu.name = "MainMenu"
+	$UI.add_child(_menu)
+	_menu.play_pressed.connect(func(): _open_select(Screen.MAIN))
+	_menu.settings_pressed.connect(_open_settings)
+	_menu.resume_pressed.connect(func(): _go(Screen.GAME))
+	_menu.change_hero_pressed.connect(func(): _open_select(Screen.GAME))
+	_menu.main_menu_pressed.connect(func(): _go(Screen.MAIN))
+
+	_settings = SettingsMenu.new()
+	_settings.name = "SettingsMenu"
+	$UI.add_child(_settings)
+	_settings.closed.connect(func(): _go(_settings_from))
+
+	Settings.changed.connect(_apply_settings)
+	_apply_settings()
+	_go(Screen.MAIN)
 
 
-func _on_select_visibility() -> void:
-	_player.controls_enabled = not _select.visible
+## Переключает экран: показывает нужное меню, прячет остальные, включает управление только в игре.
+func _go(screen: Screen) -> void:
+	_screen = screen
+	if screen != Screen.SELECT and _select.visible:
+		_select.close()
+	if screen != Screen.SETTINGS:
+		_settings.visible = false
+	match screen:
+		Screen.MAIN:
+			_menu.open(MainMenu.Mode.MAIN)
+		Screen.PAUSE:
+			_menu.open(MainMenu.Mode.PAUSE)
+		_:
+			_menu.visible = false
+	# Облёт острова — только за главным меню (и за экранами, открытыми из него).
+	var cinematic := screen == Screen.MAIN \
+		or (screen == Screen.SETTINGS and _settings_from == Screen.MAIN) \
+		or (screen == Screen.SELECT and _select_from == Screen.MAIN)
+	if cinematic and not _menu_camera.current:
+		_menu_camera.activate(_game_camera, _sun)
+	elif not cinematic and _menu_camera.current:
+		_menu_camera.deactivate()
+	_player.controls_enabled = screen == Screen.GAME
+	_apply_settings()
+
+
+func _open_select(from: Screen) -> void:
+	_select_from = from
+	_menu.visible = false
+	_select.open()
+	_go(Screen.SELECT)
+
+
+func _open_settings(tab: int) -> void:
+	_settings_from = _screen
+	_menu.visible = false
+	_settings.open(tab)
+	_go(Screen.SETTINGS)
+
+
+func _on_hero_chosen(index: int) -> void:
+	_player.set_character(index)
+	_go(Screen.GAME)
+
+
+func _apply_settings() -> void:
+	_controls_label.visible = Settings.show_controls and _screen == Screen.GAME
+	_stats.visible = Settings.show_fps
+	_controls_label.text = "%s — ходьба   ·   %s / ЛКМ — удар (3 подряд — комбо)   ·   %s / ПКМ — захват цели   ·   C — сменить героя   ·   Esc — пауза и настройки" % [
+		"".join([Settings.key_name(Settings.primary_key("move_forward")), Settings.key_name(Settings.primary_key("move_left")),
+			Settings.key_name(Settings.primary_key("move_back")), Settings.key_name(Settings.primary_key("move_right"))]) + " / стрелки",
+		Settings.key_name(Settings.primary_key("attack")),
+		Settings.key_name(Settings.primary_key("lock_target")),
+	]
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -40,7 +133,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	match event.physical_keycode:
 		KEY_F3:
-			_stats.visible = not _stats.visible
+			Settings.set_value("show_fps", not Settings.show_fps)
+		KEY_ESCAPE:
+			if _screen == Screen.GAME:
+				Settings.play_ui(&"back")
+				_go(Screen.PAUSE)
+			else:
+				return
+		KEY_C:
+			if _screen == Screen.GAME:
+				_open_select(Screen.GAME)
+			else:
+				return
+		_:
+			return
+	get_viewport().set_input_as_handled()
 
 
 func _process(_delta: float) -> void:

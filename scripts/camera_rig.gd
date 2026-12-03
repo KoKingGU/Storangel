@@ -32,6 +32,8 @@ func apply_view() -> void:
 
 ## Тряска камеры (например, от взрыва добивания): сила в метрах, затухает за ~0,3 с.
 func shake(strength: float) -> void:
+	if not Settings.camera_shake:  # выключается в настройках
+		return
 	_shake = maxf(_shake, strength)
 
 

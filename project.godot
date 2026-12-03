@@ -15,6 +15,10 @@ config/description="Storangel — стартовая локация «Полян
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
+[autoload]
+
+Settings="*res://scripts/settings.gd"
+
 [display]
 
 window/size/viewport_width=1280
