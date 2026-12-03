@@ -8,7 +8,7 @@ const GLOW_SHADER := preload("res://shaders/fireball_glow.gdshader")
 
 @export var speed := 14.0
 @export var max_distance := 12.0
-@export var radius := 0.36
+@export var radius := 0.28
 
 var direction := Vector3.FORWARD
 var exclude: Array[RID] = []

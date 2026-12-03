@@ -11,7 +11,7 @@ const RUN_ANIM_SPEED := 5.6
 const RUN_THRESHOLD := 3.0
 const GRIMOIRE := preload("res://scripts/grimoire.gd")
 ## Где парит гримуар относительно героини (её +X — левая сторона, +Z — вперёд).
-const GRIMOIRE_ANCHOR := Vector3(0.75, 1.25, 0.15)
+const GRIMOIRE_ANCHOR := Vector3(0.85, 1.3, 0.15)
 ## Пауза между ударами (с).
 const ATTACK_COOLDOWN := 0.5
 

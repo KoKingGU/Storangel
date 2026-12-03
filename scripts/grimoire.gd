@@ -10,7 +10,7 @@ const FIREBALL := preload("res://scripts/fireball.gd")
 ## Точка, за которой летит книга (узел у плеча героини).
 var anchor: Node3D
 @export var follow_sharpness := 7.0
-@export var book_scale := 0.7
+@export var book_scale := 0.945   # +35% к исходным 0.7
 ## Idle: покачивание.
 @export var bob_height := 0.07
 @export var bob_period := 2.6
