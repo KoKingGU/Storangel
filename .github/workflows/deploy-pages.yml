@@ -31,6 +31,12 @@ permissions:
   pull-requests: write   # написать ссылку на превью в PR
   issues: write
 
+# Публикации из main идут строго по очереди: иначе две почти одновременные сборки
+# считают один и тот же номер release-N (так было с release-12). Остальные запуски не ждут.
+concurrency:
+  group: ${{ github.event_name == 'push' && 'deploy-main' || format('deploy-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 env:
   GODOT_VERSION: "4.7.1"
   GODOT_RELEASE: "stable"
@@ -216,5 +222,10 @@ jobs:
       - name: Create release tag
         run: |
           TAG="${{ needs.build.outputs.release }}"
+          # Подстраховка: если номер уже занят, берём следующий свободный.
+          while git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; do
+            TAG="release-$(( ${TAG#release-} + 1 ))"
+          done
           git tag "$TAG" "${{ github.sha }}"
           git push origin "$TAG"
+          echo "tag $TAG"
