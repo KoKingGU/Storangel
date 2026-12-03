@@ -1,12 +1,14 @@
 extends Control
-## Меню выбора персонажа: открывается при запуске игры и по клавише C.
+## Меню выбора персонажа: открывается из главного меню («Играть»), из паузы и по клавише C в игре.
 ## Две карточки с живыми 3D-превью (выбранный персонаж бежит на месте, другой стоит),
-## выбор мышью/касанием или стрелками (A/D), Enter/Пробел — играть. Выбор запоминается в браузере.
+## выбор мышью/касанием или стрелками (A/D), Enter/Пробел — в путь, Esc — назад. Выбор запоминается в браузере.
 
 signal chosen(index: int)
+signal back_requested
 
-const GOLD := Color(0.85, 0.64, 0.26)
-const CARD_BG := Color(0.12, 0.11, 0.2, 0.92)
+const GOLD := Ornate.GOLD
+const TEAL_EDGE := Color(0.38, 0.86, 0.88, 0.55)
+const CARD_BG := Color(0.04, 0.13, 0.16, 0.94)
 const PREVIEW_SIZE := Vector2i(300, 360)
 
 var _selected := 0
@@ -14,11 +16,13 @@ var _cards: Array[PanelContainer] = []
 var _models: Array[Node3D] = []
 var _viewports: Array[SubViewport] = []
 var _hint: Label
+var _play_button: OrnateButton
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	theme = Ornate.make_theme()
 	_build()
 	_selected = Characters.index_of(Characters.load_choice())
 	_refresh()
@@ -29,6 +33,7 @@ func open() -> void:
 	for vp in _viewports:
 		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_refresh()
+	_play_button.grab_focus.call_deferred()
 
 
 func close() -> void:
@@ -40,7 +45,7 @@ func close() -> void:
 
 func _build() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(0.07, 0.06, 0.13, 0.72)
+	dim.color = Color(0.015, 0.035, 0.05, 0.8)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
@@ -55,8 +60,10 @@ func _build() -> void:
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	center.add_child(col)
 
-	var title := _label("Выбери героя", 40, Color(1, 0.95, 0.8))
+	var title := _label("Выбери героя", 46, Ornate.GOLD_LIGHT)
+	title.add_theme_font_override("font", Ornate.FONT_TITLE)
 	col.add_child(title)
+	col.add_child(_Divider.new())
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 28)
@@ -65,23 +72,24 @@ func _build() -> void:
 	for i in Characters.LIST.size():
 		row.add_child(_make_card(i))
 
-	var play := Button.new()
-	play.text = "Играть"
-	play.custom_minimum_size = Vector2(220, 52)
-	play.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	play.add_theme_font_size_override("font_size", 24)
-	play.add_theme_color_override("font_color", Color(0.15, 0.1, 0.05))
-	play.add_theme_color_override("font_hover_color", Color(0.1, 0.06, 0.02))
-	play.add_theme_color_override("font_pressed_color", Color(0.1, 0.06, 0.02))
-	play.add_theme_stylebox_override("normal", _box(GOLD, GOLD.lightened(0.3), 2, 10))
-	play.add_theme_stylebox_override("hover", _box(GOLD.lightened(0.15), Color(1, 0.95, 0.8), 2, 10))
-	play.add_theme_stylebox_override("pressed", _box(GOLD.darkened(0.1), GOLD, 2, 10))
-	play.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	play.focus_mode = Control.FOCUS_NONE
-	play.pressed.connect(_confirm)
-	col.add_child(play)
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 8)
+	col.add_child(buttons)
+	var back := OrnateButton.new()
+	back.text = "Назад"
+	back.ornament = 1
+	back.custom_minimum_size = Vector2(340, 84)
+	back.pressed.connect(_back)
+	buttons.add_child(back)
+	_play_button = OrnateButton.new()
+	_play_button.text = "В путь"
+	_play_button.ornament = 3
+	_play_button.custom_minimum_size = Vector2(400, 84)
+	_play_button.pressed.connect(_confirm)
+	buttons.add_child(_play_button)
 
-	_hint = _label("A / D или стрелки — выбрать   ·   Enter — играть   ·   C — сменить героя в игре", 16, Color(1, 1, 0.9, 0.75))
+	_hint = _label("A / D — выбрать героя   ·   Enter — в путь   ·   Esc — назад   ·   C — сменить героя в игре", 18, Color(0.85, 0.95, 0.95, 0.6))
 	col.add_child(_hint)
 
 
@@ -131,8 +139,10 @@ func _make_card(i: int) -> PanelContainer:
 	turntable.add_child(model)
 	_models.append(turntable)
 
-	v.add_child(_label(str(info.name), 28, Color(1, 0.95, 0.8)))
-	v.add_child(_label(str(info.desc), 16, Color(0.9, 0.88, 1.0, 0.8)))
+	var name_label := _label(str(info.name), 32, Ornate.GOLD_LIGHT)
+	name_label.add_theme_font_override("font", Ornate.FONT_TITLE)
+	v.add_child(name_label)
+	v.add_child(_label(str(info.desc), 19, Color(0.85, 0.95, 0.95, 0.8)))
 	return card
 
 
@@ -146,23 +156,35 @@ func _process(delta: float) -> void:
 			_models[i].rotation.y = lerp_angle(_models[i].rotation.y, deg_to_rad(28.0), delta * 3.0)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not visible:
-		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_C:
-			open()
-			get_viewport().set_input_as_handled()
-		return
-	if not (event is InputEventKey and event.pressed and not event.echo):
+## Стрелки и A/D выбирают героя раньше, чем их заберёт навигация по кнопкам.
+func _input(event: InputEvent) -> void:
+	if not visible or not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	match event.physical_keycode:
 		KEY_LEFT, KEY_A:
 			_select(posmod(_selected - 1, Characters.LIST.size()))
 		KEY_RIGHT, KEY_D:
 			_select(posmod(_selected + 1, Characters.LIST.size()))
+		_:
+			return
+	get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	match event.physical_keycode:
 		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			Settings.play_ui(&"click")
 			_confirm()
-		KEY_ESCAPE, KEY_C:
+		KEY_C:
+			Settings.play_ui(&"click")
 			_confirm()
+		KEY_ESCAPE:
+			Settings.play_ui(&"back")
+			_back()
 		_:
 			return
 	get_viewport().set_input_as_handled()
@@ -180,7 +202,13 @@ func _select(i: int) -> void:
 	if i == _selected:
 		return
 	_selected = i
+	Settings.play_ui(&"hover")
 	_refresh()
+
+
+func _back() -> void:
+	close()
+	back_requested.emit()
 
 
 func _confirm() -> void:
@@ -193,7 +221,7 @@ func _refresh() -> void:
 	for i in _cards.size():
 		var on := i == _selected
 		_cards[i].add_theme_stylebox_override("panel",
-			_box(CARD_BG, GOLD if on else Color(0.45, 0.42, 0.6, 0.6), 4 if on else 2, 14))
+			_box(CARD_BG, GOLD if on else TEAL_EDGE, 3 if on else 2, 4))
 		_cards[i].modulate = Color(1, 1, 1) if on else Color(0.78, 0.78, 0.85)
 		var anim := Characters.find_anim_player(_models[i])
 		var a := Characters.anim_name(anim, "Run" if on else "Idle")
@@ -221,3 +249,12 @@ func _box(bg: Color, border: Color, width: int, radius: int) -> StyleBoxFlat:
 	sb.set_corner_radius_all(radius)
 	sb.set_content_margin_all(12)
 	return sb
+
+
+class _Divider extends Control:
+	func _init() -> void:
+		custom_minimum_size = Vector2(420, 18)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		Ornate.divider(self, Vector2(0, 9), Vector2(size.x, 9), Ornate.GOLD, Ornate.TEAL)
