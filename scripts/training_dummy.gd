@@ -35,6 +35,7 @@ const MERGE_TIME := 0.15
 var _merge_label: Label3D
 var _merge_amount := 0.0
 var _merge_time := 0.0
+var _merge_heavy := false
 
 
 func _ready() -> void:
@@ -156,12 +157,10 @@ func _toon(c: Color) -> ShaderMaterial:
 
 ## Всплывающая цифра урона.
 func _spawn_number(amount: float, heavy := false) -> void:
-	if _merge_time > 0.0 and is_instance_valid(_merge_label):
+	# Складываем только однотипные: тяжёлый удар добивания всегда своей крупной цифрой
+	if _merge_time > 0.0 and heavy == _merge_heavy and is_instance_valid(_merge_label):
 		_merge_amount += amount
 		_merge_label.text = str(int(round(_merge_amount)))
-		if heavy:
-			_merge_label.font_size = 104
-			_merge_label.modulate = Color(1.0, 0.55, 0.25)
 		return
 	var l := Label3D.new()
 	l.text = str(int(round(amount)))
@@ -174,8 +173,9 @@ func _spawn_number(amount: float, heavy := false) -> void:
 	l.pixel_size = 0.008
 	l.modulate = Color(1.0, 0.9, 0.55)
 	if heavy:
-		l.font_size = 104
-		l.modulate = Color(1.0, 0.55, 0.25)
+		l.font_size = 132
+		l.outline_size = 24
+		l.modulate = Color(1.0, 0.5, 0.2)
 	l.outline_modulate = Color(0.35, 0.02, 0.08)
 	l.top_level = true
 	add_child(l)
@@ -185,6 +185,7 @@ func _spawn_number(amount: float, heavy := false) -> void:
 	_stack_time = 0.25
 	_merge_label = l
 	_merge_amount = amount
+	_merge_heavy = heavy
 	_merge_time = MERGE_TIME
 	var tw := l.create_tween().set_parallel(true)
 	l.scale = Vector3.ONE * 1.5

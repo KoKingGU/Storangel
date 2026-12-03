@@ -5,6 +5,8 @@ extends Node3D
 
 ## Угол между шарами веера при добивании комбо (град).
 const FAN_ANGLE := 20.0
+## Во сколько раз центральный шар добивания больше обычного.
+const FINISHER_SIZE := 2.4
 const CLOSED := preload("res://assets/weapons/grimoire/Grimoire_Closed.glb")
 const OPEN := preload("res://assets/weapons/grimoire/Grimoire_Open.glb")
 const FIREBALL := preload("res://scripts/fireball.gd")
@@ -79,7 +81,7 @@ func cast(world: Node3D, facing: Vector3, exclude: Array[RID] = [], target: Node
 	if not finisher:
 		_spawn(world, dir, exclude, target, 1.0, false)
 		return
-	_spawn(world, dir, exclude, target, 1.3, true)
+	_spawn(world, dir, exclude, target, FINISHER_SIZE, true)
 	for a in [-FAN_ANGLE, FAN_ANGLE]:
 		_spawn(world, dir.rotated(Vector3.UP, deg_to_rad(a)), exclude, target, 0.8, false)
 
@@ -92,10 +94,12 @@ func _spawn(world: Node3D, dir: Vector3, exclude: Array[RID], target: Node3D, si
 	ball.radius *= size
 	ball.heavy = heavy
 	if heavy:
-		ball.damage_min = 22.0
-		ball.damage_max = 30.0
+		ball.damage_min = 30.0
+		ball.damage_max = 40.0
+		ball.speed = 11.0       # тяжёлый — летит чуть медленнее, его успеваешь разглядеть
+		ball.max_distance = 14.0
 	elif size < 1.0:
 		ball.damage_min = 6.0
 		ball.damage_max = 9.0
 	world.add_child(ball)
-	ball.global_position = _visual.global_position + dir * 0.35
+	ball.global_position = _visual.global_position + dir * (0.35 + ball.radius)

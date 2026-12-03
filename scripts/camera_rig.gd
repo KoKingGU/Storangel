@@ -12,6 +12,7 @@ extends Node3D
 @export var zoom := 15.0       # размер орто-камеры по высоте, м
 
 @onready var _camera: Camera3D = $Camera3D
+var _shake := 0.0
 
 
 func _ready() -> void:
@@ -29,6 +30,18 @@ func apply_view() -> void:
 	_camera.size = zoom
 
 
+## Тряска камеры (например, от взрыва добивания): сила в метрах, затухает за ~0,3 с.
+func shake(strength: float) -> void:
+	_shake = maxf(_shake, strength)
+
+
 func _process(delta: float) -> void:
+	if _shake > 0.0:
+		_shake = maxf(0.0, _shake - delta * 1.2)
+		_camera.h_offset = randf_range(-1.0, 1.0) * _shake
+		_camera.v_offset = randf_range(-1.0, 1.0) * _shake
+		if _shake == 0.0:
+			_camera.h_offset = 0.0
+			_camera.v_offset = 0.0
 	if target:
 		global_position = global_position.lerp(target.global_position, clamp(follow_speed * delta, 0.0, 1.0))
