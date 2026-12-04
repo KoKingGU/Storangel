@@ -515,14 +515,18 @@ func _mesh_floor_and_rock() -> void:
 	var moss_cut: float = info.get("moss", 0.33)
 	var cap := Chunk.new()
 	for j in range(gy0, gy0 + gh):
-		var run := -1   # подряд идущие «далёкие» клетки скалы → одна полоса крышки
+		# подряд идущие «далёкие» клетки скалы → одна полоса крышки
+		# (координаты бывают отрицательными, поэтому начало полосы — отдельный флаг, а не −1)
+		var run := 0
+		var in_run := false
 		for i in range(gx0, gx0 + gw + 1):
 			var far := i < gx0 + gw and not _near(near4, i, j)
-			if far and run < 0:
+			if far and not in_run:
 				run = i
-			if not far and run >= 0:
+				in_run = true
+			if not far and in_run:
 				cap.quad(Vector3(run, j, WALL_H), Vector3(i, j, WALL_H), Vector3(i, j + 1, WALL_H), Vector3(run, j + 1, WALL_H), pal.top_0)
-				run = -1
+				in_run = false
 			if i >= gx0 + gw or far:
 				continue
 			var key := Vector2i(floori(float(i) / CHUNK), floori(float(j) / CHUNK))
@@ -612,14 +616,16 @@ func _collisions() -> void:
 	_box(walls, Vector3(gw, 0.5, gh), Vector3(gx0 + gw / 2.0, -0.25, -(gy0 + gh / 2.0)), 0.0)
 	# стены — клетки скалы рядом с полом, слитые в полосы по строкам
 	for j in range(gy0, gy0 + gh):
-		var run := -1
+		var run := 0
+		var in_run := false
 		for i in range(gx0, gx0 + gw + 1):
 			var edge := i < gx0 + gw and not is_floor(i, j) and _near(near1, i, j)
-			if edge and run < 0:
+			if edge and not in_run:
 				run = i
-			if not edge and run >= 0:
+				in_run = true
+			if not edge and in_run:
 				_box(walls, Vector3(i - run, 4.0, 1.0), Vector3((run + i) / 2.0, 2.0, -(j + 0.5)), 0.0)
-				run = -1
+				in_run = false
 	props_body = StaticBody3D.new()
 	props_body.name = "PropsCol"
 	level.add_child(props_body)
